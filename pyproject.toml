@@ -1,0 +1,34 @@
+[build-system]
+requires = ["setuptools>=45", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "lnp-gmn"
+version = "0.0.1"
+description = "Industrial platform for LNP formulation prediction & optimization for mRNA delivery"
+readme = "README.md"
+license = {text = "MIT"}
+authors = [
+    {name = "LNP-GMN Contributors", email = "research@example.com"}
+]
+requires-python = ">=3.8"
+dependencies = [
+    "numpy",
+    "pandas",
+    "scikit-learn",
+    "torch",
+    "gpytorch",
+    "botorch",
+    "rdkit-pypi",
+    "networkx",
+    "matplotlib",
+    "joblib",
+    "tqdm",
+]
+
+[project.optional-dependencies]
+dev = ["pytest", "jupyter", "nbformat"]
+docs = ["sphinx"]
+
+[project.urls]
+repository = "https://github.com/example/lnp-gmn"

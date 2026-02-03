@@ -1,0 +1,13 @@
+numpy
+pandas
+scikit-learn
+torch
+gpytorch
+botorch
+rdkit-pypi
+networkx
+matplotlib
+joblib
+tqdm
+jupyter
+nbformat
