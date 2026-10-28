@@ -19,12 +19,6 @@ ENV/
 *.swo
 *~
 
-# Data
-data/raw/
-data/processed/
-*.csv
-*.pkl
-*.json
 
 # Logs
 *.log
