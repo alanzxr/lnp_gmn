@@ -39,22 +39,49 @@ def test_rdkit_smiles_descriptors():
     desc = compute_smiles_descriptors(cache, "CCCCCCCCCCCCCCCC(=O)OCC(COP(=O)(O)OCC[N+](C)(C)C)OC(=O)CCCCCCCCCCCCCCC", "hl")
     assert desc["hl_mw"] > 700.0
     assert not np.isnan(desc["hl_logp"])
+    assert desc["hl_ester_count"] == 2.0
+    assert desc["hl_carbonate_count"] == 0.0
+    assert desc["hl_disulfide_count"] == 0.0
 
     missing_desc = compute_smiles_descriptors(cache, np.nan, "il")
     assert np.isnan(missing_desc["il_mw"])
+    assert np.isnan(missing_desc["il_ester_count"])
 
 
 def test_empirical_bundle_integrity():
     assert os.path.exists("data/raw/LNP_ATLAS.csv")
     assert os.path.exists("data/raw/LNPDB.csv")
+    assert os.path.exists("data/raw/WITTEN_NATBIOTECH_2024.csv")
+    assert os.path.exists("data/raw/LNP_HSC_ATLAS_2025.csv")
+    assert os.path.exists("data/raw/PEER_REVIEWED_PK_LN_DOE_2015_2026.csv")
+    assert os.path.exists("data/raw/DATASET_METADATA_REGISTRY.csv")
+    # Pure In Vitro datasets with zero unique In Vivo records must be removed
+    assert not os.path.exists("data/raw/LANCE_DC24_2024.csv")
+    assert not os.path.exists("data/raw/AGILE_NATCOMM_2024.csv")
     assert os.path.exists("data/processed/empirical_bundle.pkl")
+    assert os.path.exists("exports/SC_vs_IM_4Comp_mRNA_InVivo_Report.pdf")
 
     bundle = joblib.load("data/processed/empirical_bundle.pkl")
 
-    # 1. Strictly two real dataset sources, 15,513 records
+    # 1. Strictly 4 real 4-comp (>0) pure mRNA In Vivo dataset sources in unified space (2,319 records)
     df_all = bundle["df_empirical_space"]
-    assert set(df_all["dataset_source"].unique()) == {"LNP_ATLAS (Literature)", "LNPDB (Public High-Throughput)"}
-    assert len(df_all) == 15513
+    assert set(df_all["dataset_source"].unique()) == {
+        "LNP_ATLAS (Literature)",
+        "LNPDB (4-Comp In Vivo mRNA)",
+        "WITTEN_NATBIOTECH_2024 (4-Comp In Vivo mRNA)",
+        "LNP_HSC_ATLAS_2025 (4-Comp In Vivo mRNA)",
+    }
+    assert len(df_all) == 2319
+    assert len(bundle["df_hsc_atlas"]) == 27
+    assert (df_all["il_mol_pct"] > 0).all()
+    assert (df_all["hl_mol_pct"] > 0).all()
+    assert (df_all["chol_mol_pct"] > 0).all()
+    assert (df_all["peg_mol_pct"] > 0).all()
+
+    # Verify cross-dataset enrichment between WITTEN_NATBIOTECH_2024 and LNPDB (383 IM records)
+    df_im = bundle["df_im_mrna_invivo"]
+    assert int(df_im["witten_unnormalized_delivery"].notna().sum()) >= 383
+    assert int(df_im["witten_disulfide_tail"].notna().sum()) == 260
 
     # 2. Exact empirical quantiles
     df_q = bundle["df_quantiles"]
@@ -63,10 +90,14 @@ def test_empirical_bundle_integrity():
     assert np.isclose(df_q.iloc[3]["P25 (下四分位)"], 1.5, atol=0.1)
     assert np.isclose(df_q.iloc[3]["P75 (上四分位)"], 2.5, atol=0.1)
 
-    # 3. Controlled experimental cohorts & SHAP / univariate pattern mining tables
-    assert len(bundle["df_sc_jconrel"]) == 13
+    # 3. Controlled experimental cohorts, 7-Gate QC, Deduplication, DoE & Data Lineage tables
+    assert len(bundle["df_sc_jconrel"]) == 9
     assert len(bundle["df_repeat_bmr"]) == 6
     assert len(bundle["df_lnpdb_peg8"]) == 8
+    assert len(bundle["df_doe_40131321"]) == 25
+    assert len(bundle["df_7gate_audit"]) == 7
+    assert len(bundle["df_gate6_dedup_audit"]) == 5
+    assert len(bundle["df_master_lineage"]) >= 12
     assert len(bundle["empirical_metrics_df"]) == 4
     assert len(bundle["univariate_dict"]) == 4
     assert len(bundle["shap_dict"]) == 4
