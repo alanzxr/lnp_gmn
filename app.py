@@ -1,10 +1,8 @@
-"""LNP 公开实测数据集可视化、SHAP 规律挖掘与皮下注射（SC）潜在配方筛选系统.
+"""SC vs IM Four-Component (>0) Pure mRNA In Vivo Empirical Data Workbench."""
 
-100% 基于 `data/raw/LNP_ATLAS.csv` 与 `data/raw/LNPDB.csv` 原始实测记录，
-界面仅展示实测数据图表、统计表格以及客观的图表读法与皮下配方选型使用方法。
-"""
+from __future__ import annotations
+
 import os
-from typing import Tuple, List
 import joblib
 import numpy as np
 import pandas as pd
@@ -16,1513 +14,2292 @@ import streamlit as st
 from src.sc_tce_platform.empirical_analysis import save_empirical_bundle
 
 st.set_page_config(
-    page_title="LNP 实测数据分析与 SC 配方筛选",
+    page_title="SC vs IM 四组分 mRNA 体内实测数据看板",
     page_icon="📊",
     layout="wide",
     initial_sidebar_state="expanded",
 )
 
-# ------------------------------------------------------------------------------
-# Dark-Mode Scientific Theme & Non-Truncated Sidebar Cards
-# ------------------------------------------------------------------------------
 st.markdown(
     """
     <style>
-    .stApp {
-        background-color: #0b1120;
-        color: #f8fafc;
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
+    html, body, [class*="css"] {
+        font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
     }
-    .block-container {
-        padding-top: 3.6rem !important;
-        padding-bottom: 2.5rem !important;
-        max-width: 1460px;
+    .main-header {
+        background: linear-gradient(135deg, rgba(15, 23, 42, 0.96) 0%, rgba(30, 41, 59, 0.92) 100%);
+        border: 1px solid rgba(56, 189, 248, 0.30);
+        border-radius: 12px;
+        padding: 14px 20px;
+        margin-bottom: 12px;
     }
-    .header-bar {
-        background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
-        color: #f8fafc;
-        padding: 1.25rem 1.5rem;
-        border-radius: 10px;
-        margin-top: 0.4rem;
-        margin-bottom: 1.1rem;
-        border: 1px solid #334155;
-    }
-    .header-title {
-        font-size: 1.35rem;
-        font-weight: 800;
-        line-height: 1.4;
-        margin-bottom: 0.35rem;
-        color: #ffffff;
-    }
-    .header-sub {
-        font-size: 0.90rem;
-        color: #cbd5e1;
-        line-height: 1.45;
-    }
-    .chart-title-bar {
-        background: #162032;
-        border: 1px solid #334155;
+    .chart-header {
+        background: rgba(15, 23, 42, 0.90);
+        border: 1px solid rgba(148, 163, 184, 0.22);
         border-left: 4px solid #38bdf8;
-        border-radius: 8px;
-        padding: 0.55rem 0.95rem;
-        margin-top: 0.35rem;
-        margin-bottom: 0.25rem;
+        border-radius: 6px;
+        padding: 8px 12px;
+        margin-top: 6px;
+        margin-bottom: 4px;
+    }
+    .chart-title {
         font-size: 0.95rem;
-        font-weight: 700;
+        font-weight: 600;
         color: #f8fafc;
-        line-height: 1.35;
+        line-height: 1.4;
+        margin: 0;
     }
-    .interp-card {
-        background: #111827;
-        border-left: 4px solid #38bdf8;
-        border-top: 1px solid #1e293b;
-        border-right: 1px solid #1e293b;
-        border-bottom: 1px solid #1e293b;
-        padding: 0.75rem 1.05rem;
+    .chart-sub {
+        font-size: 0.78rem;
+        color: #94a3b8;
+        line-height: 1.35;
+        margin: 2px 0 0 0;
+    }
+    .table-header {
+        background: rgba(30, 41, 59, 0.75);
+        border: 1px solid rgba(16, 185, 129, 0.28);
+        border-left: 4px solid #10b981;
+        border-radius: 6px;
+        padding: 8px 12px;
+        margin-top: 6px;
+        margin-bottom: 8px;
+    }
+    .data-note {
+        background: rgba(15, 23, 42, 0.82);
+        border-left: 3px solid #38bdf8;
+        border-top: 1px solid rgba(56, 189, 248, 0.20);
+        border-right: 1px solid rgba(56, 189, 248, 0.20);
+        border-bottom: 1px solid rgba(56, 189, 248, 0.20);
         border-radius: 0 8px 8px 0;
-        margin-top: 0.2rem;
-        margin-bottom: 1.1rem;
-        font-size: 0.87rem;
+        padding: 10px 14px;
+        margin-top: 4px;
+        margin-bottom: 12px;
+        font-size: 0.86rem;
         line-height: 1.58;
         color: #e2e8f0;
-    }
-    .interp-card b, .interp-card strong {
-        color: #7dd3fc;
-    }
-    .sidebar-stat-card {
-        background: #1e293b;
-        border: 1px solid #334155;
-        border-left: 4px solid #38bdf8;
-        border-radius: 8px;
-        padding: 0.65rem 0.80rem;
-        margin-bottom: 0.55rem;
-        white-space: normal !important;
-        word-wrap: break-word !important;
-        overflow-wrap: break-word !important;
-    }
-    .sidebar-stat-label {
-        font-size: 0.80rem;
-        color: #cbd5e1;
-        font-weight: 600;
-        line-height: 1.35;
-        margin-bottom: 0.2rem;
-    }
-    .sidebar-stat-val {
-        font-size: 1.15rem;
-        color: #f8fafc;
-        font-weight: 800;
-        line-height: 1.25;
-        margin-bottom: 0.15rem;
-    }
-    .sidebar-stat-sub {
-        font-size: 0.75rem;
-        color: #34d399;
-        line-height: 1.35;
-    }
-    [data-testid="stSidebar"] * {
-        white-space: normal !important;
-        overflow: visible !important;
-        text-overflow: unset !important;
     }
     </style>
     """,
     unsafe_allow_html=True,
 )
 
-DARK_LEGEND_STYLE = dict(
-    title=dict(text=""),
-    orientation="h",
-    yanchor="bottom",
-    y=1.03,
-    xanchor="left",
-    x=0.0,
-    bgcolor="rgba(15, 23, 42, 0.96)",
-    bordercolor="#475569",
-    borderwidth=1,
-    font=dict(size=11.5, color="#f8fafc"),
-)
 
-
-def compute_ternary_polygon(
-    a_range: Tuple[float, float],
-    b_range: Tuple[float, float],
-    c_range: Tuple[float, float],
-) -> List[Tuple[float, float, float]]:
-    """Compute exact 5- or 6-vertex closed polygon on ternary simplex a + b + c = 100.
-
-    In ternary coordinates (a + b + c = 100), the intersection of three interval constraints
-    (a_min <= a <= a_max, b_min <= b <= b_max, c_min <= c <= c_max) is a convex polygon with
-    up to 6 vertices (edges strictly parallel to the 3 ternary grid directions).
-    """
-    amin, amax = a_range
-    bmin, bmax = b_range
-    cmin, cmax = c_range
-    candidates = [
-        (amin, bmin, 100.0 - amin - bmin),
-        (amin, bmax, 100.0 - amin - bmax),
-        (amax, bmin, 100.0 - amax - bmin),
-        (amax, bmax, 100.0 - amax - bmax),
-        (amin, 100.0 - amin - cmin, cmin),
-        (amin, 100.0 - amin - cmax, cmax),
-        (amax, 100.0 - amax - cmin, cmin),
-        (amax, 100.0 - amax - cmax, cmax),
-        (100.0 - bmin - cmin, bmin, cmin),
-        (100.0 - bmin - cmax, bmin, cmax),
-        (100.0 - bmax - cmin, bmax, cmin),
-        (100.0 - bmax - cmax, bmax, cmax),
-    ]
-    eps = 1e-5
-    valid: List[Tuple[float, float, float]] = []
-    for a, b, c in candidates:
-        if (amin - eps <= a <= amax + eps) and (bmin - eps <= b <= bmax + eps) and (cmin - eps <= c <= cmax + eps):
-            if not any(np.allclose([a, b, c], v, atol=1e-2) for v in valid):
-                valid.append((round(a, 2), round(b, 2), round(c, 2)))
-    pts = np.array(valid)
-    x = 0.5 * (2.0 * pts[:, 2] + pts[:, 0]) / 100.0
-    y = (np.sqrt(3.0) / 2.0) * (pts[:, 0] / 100.0)
-    cx, cy = x.mean(), y.mean()
-    angles = np.arctan2(y - cy, x - cx)
-    order = np.argsort(angles)
-    ordered = [valid[i] for i in order]
-    ordered.append(ordered[0])
-    return ordered
-
-
-def apply_dark_layout(fig: go.Figure, height: int = 440, show_legend: bool = True) -> go.Figure:
-    """Apply consistent high-contrast dark theme to Plotly figures without legend/axis overlap."""
-    top_margin = 78 if show_legend else 32
-    fig.update_layout(
-        template="plotly_dark",
-        height=height,
-        paper_bgcolor="#0f172a",
-        plot_bgcolor="#0f172a",
-        font=dict(family="Inter, system-ui, sans-serif", size=12, color="#f8fafc"),
-        margin=dict(l=65, r=80, t=top_margin, b=58),
-        showlegend=show_legend,
-        legend=DARK_LEGEND_STYLE,
-        legend_title_text="",
-        hoverlabel=dict(bgcolor="#1e293b", bordercolor="#64748b", font=dict(color="#f8fafc", size=12)),
-    )
-    fig.update_xaxes(
-        gridcolor="#1e293b",
-        zerolinecolor="#334155",
-        linecolor="#475569",
-        tickfont=dict(color="#e2e8f0", size=11),
-        title_font=dict(color="#f8fafc", size=12),
-        automargin=True,
-    )
-    fig.update_yaxes(
-        gridcolor="#1e293b",
-        zerolinecolor="#334155",
-        linecolor="#475569",
-        tickfont=dict(color="#e2e8f0", size=11),
-        title_font=dict(color="#f8fafc", size=12),
-        automargin=True,
-    )
-    return fig
-
-
-def show_plotly_chart(fig: go.Figure) -> None:
-    """Render chart title in a dedicated HTML bar above the figure and clear the internal SVG title string."""
-    title_text = ""
-    if fig.layout.title and fig.layout.title.text:
-        title_text = str(fig.layout.title.text)
-    if title_text and title_text.lower() != "undefined":
-        st.markdown(f'<div class="chart-title-bar">{title_text}</div>', unsafe_allow_html=True)
-
-    is_ternary = any(getattr(tr, "type", "") == "scatterternary" for tr in fig.data)
-    if is_ternary:
-        fig.update_layout(
-            title=dict(text=""),
-            height=550,
-            margin=dict(l=90, r=90, t=42, b=22),
-            ternary=dict(domain=dict(x=[0.14, 0.86], y=[0.27, 0.90])),
-            legend=dict(
-                title=dict(text=""),
-                orientation="h",
-                yanchor="bottom",
-                y=0.0,
-                xanchor="center",
-                x=0.5,
-                bgcolor="rgba(15, 23, 42, 0.96)",
-                bordercolor="#475569",
-                borderwidth=1,
-                font=dict(size=11, color="#f8fafc"),
-            ),
-        )
-    else:
-        cur_m = fig.layout.margin
-        l_val = cur_m.l if (cur_m and cur_m.l is not None) else 65
-        r_val = cur_m.r if (cur_m and cur_m.r is not None) else 80
-        b_val = cur_m.b if (cur_m and cur_m.b is not None) else 58
-        if fig.layout.showlegend is False:
-            t_val = 28
-        else:
-            n_traces = len(fig.data)
-            min_t = 104 if n_traces >= 4 else 76
-            t_val = max(cur_m.t if (cur_m and cur_m.t is not None) else min_t, min_t)
-        fig.update_layout(
-            title=dict(text=""),
-            legend_title_text="",
-            legend=DARK_LEGEND_STYLE,
-            margin=dict(l=l_val, r=r_val, t=t_val, b=b_val),
-        )
-
-    st.plotly_chart(fig, use_container_width=True)
-
-
-def render_sidebar_stat(label: str, value: str, subtext: str = "") -> None:
-    """Render auto-wrapping sidebar metric card without ellipsis truncation."""
-    sub_html = f'<div class="sidebar-stat-sub">{subtext}</div>' if subtext else ""
+def render_chart_header(title_text: str, source_text: str) -> None:
+    """Render an auto-wrapping chart title and data-source subtitle outside the Plotly SVG canvas."""
     st.markdown(
-        f"""
-        <div class="sidebar-stat-card">
-            <div class="sidebar-stat-label">{label}</div>
-            <div class="sidebar-stat-val">{value}</div>
-            {sub_html}
-        </div>
-        """,
+        f"<div class='chart-header'>"
+        f"<div class='chart-title'>{title_text}</div>"
+        f"<div class='chart-sub'>数据源：{source_text}</div>"
+        f"</div>",
         unsafe_allow_html=True,
     )
 
 
-def render_interpretation(text_html: str) -> None:
-    """Render objective chart/table usage and reading guide."""
-    st.markdown(f'<div class="interp-card">{text_html}</div>', unsafe_allow_html=True)
+def render_table_header(title_text: str, source_text: str) -> None:
+    """Render a clean table header card with explicit dataset and processed table provenance."""
+    st.markdown(
+        f"<div class='table-header'>"
+        f"<div class='chart-title'>{title_text}</div>"
+        f"<div class='chart-sub'>数据源：{source_text}</div>"
+        f"</div>",
+        unsafe_allow_html=True,
+    )
 
 
-@st.cache_resource(show_spinner="正在加载公开实测数据集 (LNP_ATLAS.csv + LNPDB.csv)...")
-def load_empirical_bundle():
-    bundle_path = "data/processed/empirical_bundle.pkl"
-    if not os.path.exists(bundle_path):
-        return save_empirical_bundle(output_path=bundle_path, raw_dir="data/raw")
-    b = joblib.load(bundle_path)
-    if "univariate_dict" not in b or "df_sc_candidates_atlas" not in b:
-        return save_empirical_bundle(output_path=bundle_path, raw_dir="data/raw")
-    return b
+def render_data_note(html_text: str) -> None:
+    st.markdown(f"<div class='data-note'>{html_text}</div>", unsafe_allow_html=True)
 
 
-bundle = load_empirical_bundle()
-df_atlas = bundle["df_atlas"]
-df_lnpdb_focus = bundle["df_lnpdb_focus"]
-df_lnpdb_dedup = bundle["df_lnpdb_dedup"]
-df_empirical_space = bundle["df_empirical_space"]
-df_quantiles = bundle["df_quantiles"]
-top_ratios_vc = bundle["top_ratios_vc"]
-df_route_stats = bundle["df_route_stats"]
-df_mixing_stats = bundle["df_mixing_stats"]
-df_sc_jconrel = bundle["df_sc_jconrel"]
-df_repeat_bmr = bundle["df_repeat_bmr"]
-df_mc3_mtna = bundle["df_mc3_mtna"]
-df_sc_miao = bundle["df_sc_miao"]
-df_lnpdb_peg8 = bundle["df_lnpdb_peg8"]
-df_lnpdb_spikevax = bundle["df_lnpdb_spikevax"]
-df_lnpdb_peg_sweeps = bundle["df_lnpdb_peg_sweeps"]
-empirical_metrics_df = bundle["empirical_metrics_df"]
-test_scatter_dict = bundle["test_scatter_dict"]
-shap_dict = bundle["shap_dict"]
-univariate_dict = bundle["univariate_dict"]
-df_sc_candidates_atlas = bundle["df_sc_candidates_atlas"]
+def apply_dark_layout(
+    fig: go.Figure,
+    height: int = 480,
+    bottom_margin: int = 110,
+    top_margin: int = 38,
+    left_margin: int = 55,
+    right_margin: int = 30,
+    legend_y: float = -0.20,
+) -> go.Figure:
+    """Apply dark layout with externalized title, auto-margins on axes, and bottom legend."""
+    fig.update_layout(
+        template="plotly_dark",
+        title_text="",
+        height=height,
+        paper_bgcolor="rgba(15, 23, 42, 0.0)",
+        plot_bgcolor="rgba(15, 23, 42, 0.55)",
+        font=dict(family="Inter, sans-serif", size=11.5, color="#e2e8f0"),
+        margin=dict(l=left_margin, r=right_margin, t=top_margin, b=bottom_margin),
+        legend=dict(
+            orientation="h",
+            yanchor="top",
+            y=legend_y,
+            xanchor="left",
+            x=0.0,
+            bgcolor="rgba(15, 23, 42, 0.88)",
+            bordercolor="rgba(148, 163, 184, 0.25)",
+            borderwidth=1,
+            font=dict(size=11),
+        ),
+    )
+    if fig.layout.legend.title.text is None:
+        fig.layout.legend.title.text = ""
+    # Style any make_subplots annotations so they never overflow
+    if fig.layout.annotations:
+        for ann in fig.layout.annotations:
+            ann.font = dict(size=11.5, color="#f8fafc")
+    fig.update_xaxes(
+        gridcolor="rgba(148, 163, 184, 0.14)",
+        zeroline=False,
+        title_standoff=8,
+        automargin=True,
+    )
+    fig.update_yaxes(
+        gridcolor="rgba(148, 163, 184, 0.14)",
+        zeroline=False,
+        title_standoff=8,
+        automargin=True,
+    )
+    # Prevent Plotly.js from rendering 'undefined' when axis title object has standoff but no text
+    for k in fig.layout:
+        if k.startswith("xaxis") or k.startswith("yaxis"):
+            ax = fig.layout[k]
+            if ax.title.text is None:
+                ax.title.text = ""
+    return fig
 
-# ------------------------------------------------------------------------------
-# Left Sidebar: Concise Dataset Summary & Global Reference Selector
-# ------------------------------------------------------------------------------
+
+@st.cache_resource(show_spinner="正在加载实测数据集...")
+def load_bundle():
+    pkl_path = "data/processed/empirical_bundle.pkl"
+    if os.path.exists(pkl_path):
+        try:
+            b = joblib.load(pkl_path)
+            if (
+                "df_im_sc_cohorts" in b
+                and "df_master_lineage" in b
+                and "df_7gate_audit" in b
+                and "df_hsc_atlas" in b
+                and len(b["df_hsc_atlas"]) == 27
+            ):
+                return b
+        except Exception:
+            pass
+    return save_empirical_bundle(output_path=pkl_path)
+
+
+bundle = load_bundle()
+df_atlas: pd.DataFrame = bundle["df_atlas"]
+df_lnpdb_dedup: pd.DataFrame = bundle["df_lnpdb_dedup"]
+df_witten_4comp: pd.DataFrame = bundle["df_witten_4comp"]
+df_im_mrna_invivo: pd.DataFrame = bundle["df_im_mrna_invivo"]
+df_hsc_atlas: pd.DataFrame = bundle["df_hsc_atlas"]
+df_atlas_sc_im_quant: pd.DataFrame = bundle["df_atlas_sc_im_quant"]
+df_assay_methods: pd.DataFrame = bundle["df_assay_methods"]
+df_pk_routes: pd.DataFrame = bundle["df_pk_routes"]
+df_im_sc_cohorts: pd.DataFrame = bundle["df_im_sc_cohorts"]
+df_doe_40131321: pd.DataFrame = bundle["df_doe_40131321"]
+df_metadata_registry: pd.DataFrame = bundle["df_metadata_registry"]
+df_7gate_audit: pd.DataFrame = bundle["df_7gate_audit"]
+df_gate6_dedup_audit: pd.DataFrame = bundle["df_gate6_dedup_audit"]
+df_master_lineage: pd.DataFrame = bundle["df_master_lineage"]
+
+df_atlas_sc_im = df_atlas[df_atlas["route"].isin(["Subcutaneous", "Intramuscular"])].copy()
+
 with st.sidebar:
-    st.markdown("### 📂 实测数据集概览")
-    render_sidebar_stat(
-        "去重四组分实测配方总数",
-        f"{len(df_empirical_space):,} 条",
-        f"LNP_ATLAS: {len(df_atlas):,} 条 | LNPDB: {len(df_lnpdb_dedup):,} 条",
+    st.markdown("### 数据筛选参数")
+    st.caption(
+        "7重质检固定准入条件：\n"
+        "• Gate 1: 绑定 DOI / PMID / PMCID\n"
+        "• Gate 2: 四组分摩尔比均 > 0（第 5 组分 = 0）\n"
+        "• Gate 3: 载荷 = 100% 纯 mRNA\n"
+        "• Gate 4: 模型 = 100% In Vivo 动物体内实测\n"
+        "• Gate 5–7: RDKit 描述符、跨库复合指纹去重、微环境核查"
     )
-    n_lnpdb_iv = int(empirical_metrics_df.loc[empirical_metrics_df["实测终点名称"].str.contains("LNPDB"), "真实非空总样本数 (n)"].iloc[0])
-    render_sidebar_stat(
-        "非空实测理化与动物体内样本数",
-        f"粒径 {df_atlas['size_nm_obs'].notna().sum()} 条 | 包封率 (EE) {df_atlas['ee_pct_obs'].notna().sum()} 条",
-        f"多分散指数 (PDI): {df_atlas['pdi_obs'].notna().sum()} 条 | LNPDB 动物体内实验: {n_lnpdb_iv:,} 条",
+    strict_named_peg = st.checkbox(
+        "具名四组分口径（剔除 PMID:37480759 中 PEG_name=Unknown 的 260 条；取消勾选切换为全量口径）",
+        value=True,
     )
-    n_sc_cand = int((df_sc_candidates_atlas["route"] == "Subcutaneous").sum())
-    n_im_cand = int((df_sc_candidates_atlas["route"] == "Intramuscular").sum())
-    render_sidebar_stat(
-        "局部注射 (SC/IM) 质控达标记录",
-        f"{len(df_sc_candidates_atlas)} 条 (SC {n_sc_cand} 条 | IM {n_im_cand} 条)",
-        "筛选条件: LNP_ATLAS 中 Size ≤ 100nm、PDI ≤ 0.20、EE ≥ 80%",
-    )
+    max_size_cut = st.slider("粒径筛选上限 Size (nm)", 60.0, 150.0, 100.0, 5.0)
+    max_pdi_cut = st.slider("PDI 筛选上限", 0.05, 0.35, 0.20, 0.01)
+    min_ee_cut = st.slider("包封率筛选下限 EE (%)", 50.0, 95.0, 75.0, 5.0)
+    focus_core_range = st.checkbox("坐标轴聚焦主分布区 (Size 44–190 nm, PEG 0.0–10.5%)", value=True)
+    pdf_report_path = "exports/SC_vs_IM_4Comp_mRNA_InVivo_Report.pdf"
+    if os.path.exists(pdf_report_path):
+        with open(pdf_report_path, "rb") as f_pdf:
+            st.download_button(
+                label="📄 导出全站图表与数据说明报告 (16页 PDF)",
+                data=f_pdf.read(),
+                file_name="SC_vs_IM_4Comp_mRNA_InVivo_Report.pdf",
+                mime="application/pdf",
+                use_container_width=True,
+            )
+    playbook_pdf_path = "exports/IM_to_SC_Conversion_Playbook.pdf"
+    if os.path.exists(playbook_pdf_path):
+        with open(playbook_pdf_path, "rb") as f_pb:
+            st.download_button(
+                label="🧭 导出 IM→SC 处方转换决策指南 (6页 PDF)",
+                data=f_pb.read(),
+                file_name="IM_to_SC_Conversion_Playbook.pdf",
+                mime="application/pdf",
+                use_container_width=True,
+            )
 
-    st.markdown("---")
-    st.markdown("### 🎯 对照基准处方选择")
-    ref_choice = st.selectbox(
-        "在相图中高亮的公开实测基准：",
-        options=[
-            "SM-102 经典比例 (50 : 10 : 38.5 : 1.5, ATLAS #509 / #854)",
-            "ALC-0315 经典比例 (46.3 : 9.4 : 42.7 : 1.6, ATLAS #856 / #863 SC)",
-            "DLin-MC3-DMA 经典比例 (50 : 10 : 38.5 : 1.5, ATLAS #193 / #858)",
-            "LNPDB 最高频实测比例 (35 : 16 : 46.5 : 2.5, n=5,827)",
-        ],
-        index=0,
-    )
-    if "SM-102" in ref_choice:
-        ref_point = {"name": "SM-102 (50:10:38.5:1.5)", "il": 50.0, "hl": 10.0, "chol": 38.5, "peg": 1.5}
-    elif "ALC-0315" in ref_choice:
-        ref_point = {"name": "ALC-0315 (46.3:9.4:42.7:1.6)", "il": 46.3, "hl": 9.4, "chol": 42.7, "peg": 1.6}
-    elif "MC3" in ref_choice:
-        ref_point = {"name": "DLin-MC3-DMA (50:10:38.5:1.5)", "il": 50.0, "hl": 10.0, "chol": 38.5, "peg": 1.5}
-    else:
-        ref_point = {"name": "LNPDB 最高频处方 (35:16:46.5:2.5)", "il": 35.0, "hl": 16.0, "chol": 46.5, "peg": 2.5}
+if strict_named_peg:
+    df_im_active = df_im_mrna_invivo[
+        ~df_im_mrna_invivo["PEG_name"].astype(str).str.lower().isin(["unknown", "none", "nan"])
+    ].copy()
+else:
+    df_im_active = df_im_mrna_invivo.copy()
 
-# ------------------------------------------------------------------------------
-# Compact Header
-# ------------------------------------------------------------------------------
+sc_sub = df_atlas_sc_im[df_atlas_sc_im["route"] == "Subcutaneous"].copy()
+im_sub = df_atlas_sc_im[df_atlas_sc_im["route"] == "Intramuscular"].copy()
+iv_atlas_sub = df_atlas[df_atlas["route"] == "Intravenous"].copy()
+iv_lnpdb_sub = df_lnpdb_dedup[
+    (df_lnpdb_dedup["Route_of_administration"] == "intravenous")
+    & (df_lnpdb_dedup["Cargo"] == "mRNA")
+].copy()
+iv_witten_sub = df_witten_4comp[
+    (df_witten_4comp["Route_of_administration"] == "intravenous")
+    & (df_witten_4comp["Cargo"] == "mRNA")
+].copy()
+iv_hsc_sub = df_hsc_atlas.copy()
+
+n_sc_atlas = int(len(sc_sub))
+n_im_atlas = int(len(im_sub))
+n_im_lnpdb_witten = int(len(df_im_active))
+n_im_merged = n_im_atlas + n_im_lnpdb_witten
+n_iv_atlas = int(len(iv_atlas_sub))
+n_iv_lnpdb = int(len(iv_lnpdb_sub))
+n_iv_witten = int(len(iv_witten_sub))
+n_iv_hsc = int(len(iv_hsc_sub))
+n_iv_merged = n_iv_atlas + n_iv_lnpdb + n_iv_witten + n_iv_hsc
+n_total_all = n_sc_atlas + n_im_merged + n_iv_merged
+
+filtered_atlas = df_atlas_sc_im[
+    (df_atlas_sc_im["size_nm_obs"] <= max_size_cut)
+    & (df_atlas_sc_im["pdi_obs"].isna() | (df_atlas_sc_im["pdi_obs"] <= max_pdi_cut))
+    & (df_atlas_sc_im["ee_pct_obs"].isna() | (df_atlas_sc_im["ee_pct_obs"] >= min_ee_cut))
+].copy()
+n_sc_pass = int((filtered_atlas["route"] == "Subcutaneous").sum())
+n_im_pass = int((filtered_atlas["route"] == "Intramuscular").sum())
+
 st.markdown(
     """
-    <div class="header-bar">
-        <div class="header-title">📊 LNP 公开实测数据集分析、SHAP 规律挖掘与皮下注射（SC）配方筛选</div>
-        <div class="header-sub">
-            数据源：<code>data/raw/LNP_ATLAS.csv</code>（978 条有效四组分文献湿实验记录）与 <code>data/raw/LNPDB.csv</code>（14,535 条去重高通量实验记录）。界面仅展示数据集实测值及其客观统计读法。
-        </div>
+    <div class="main-header">
+        <h3 style="margin:0; color:#f8fafc;">SC (皮下) vs IM (肌注) vs IV (静注) 四组分 (&gt;0) · 纯 mRNA · 动物体内 (In Vivo) 实测数据对比平台</h3>
+        <p style="margin:6px 0 0 0; color:#cbd5e1; font-size:0.88rem;">
+            7重质检准入：<code>IL &gt; 0, HL &gt; 0, Chol &gt; 0, PEG &gt; 0, 第5组分 = 0</code> ｜ 载荷：<code>100% 纯 mRNA</code> ｜ 模型：<code>100% In Vivo 动物实测</code> ｜ 跨库整合去重：<code>LNP_ATLAS + LNPDB + Witten 2024 + LNP_HSC_ATLAS 2025 + Europe PMC PK/DoE</code>
+        </p>
     </div>
     """,
     unsafe_allow_html=True,
 )
 
+c1, c2, c3, c4 = st.columns(4)
+c1.metric("SC + IM + IV 体内总样本数", f"{n_total_all:,} 条", f"具名口径 1,833 条 / 全量口径 2,093 条")
+c2.metric("皮下注射 (SC) 体内样本", f"{n_sc_atlas} 条", f"100% 具实测 Size | 当前达标: {n_sc_pass} 条")
+c3.metric("肌肉注射 (IM) 体内合并样本", f"{n_im_merged} 条", f"ATLAS {n_im_atlas} 条 (达标 {n_im_pass}) + LNPDB/Witten {n_im_lnpdb_witten} 条")
+c4.metric("静脉注射 (IV) 体内对照样本", f"{n_iv_merged:,} 条", f"ATLAS {n_iv_atlas} + LNPDB {n_iv_lnpdb:,} + Witten {n_iv_witten} + HSC {n_iv_hsc}")
+
 tab1, tab2, tab3, tab4 = st.tabs([
-    "📐 Tab 1: 配方摩尔比与理化实测分布",
-    "🧪 Tab 2: 受控实验对比 (SC / PEG / 重复给药)",
-    "🔍 Tab 3: SHAP 特征归因与单变量相关性挖掘",
-    "🎯 Tab 4: 潜在适合皮下注射 (SC) 的实测配方筛选",
+    "📊 1. SC vs IM vs IV 四组分处方配比与脂质选型对比",
+    "📐 2. SC vs IM 实测理化性质与配比耦合规律",
+    "⏱️ 3. SC vs IM 体内表达模态与药代动力学 (Tmax / Cmax / t1/2 / AUC)",
+    "📋 4. 全样本可审计明细库与数据血缘总表 (7-Gate QC)",
 ])
 
 # ==============================================================================
-# TAB 1: MOLAR RATIO & PHYSICOCHEMICAL EMPIRICAL DISTRIBUTIONS
+# TAB 1: SC vs IM vs IV FORMULATION RATIO & LIPID SELECTION COMPARISON
 # ==============================================================================
 with tab1:
-    col_t1_left, col_t1_right = st.columns([1.18, 1.02])
+    sc_grp_lbl = f"SC 皮下 (n={n_sc_atlas})"
+    im_grp_lbl = f"IM 肌注 (n={n_im_merged})"
+    iv_grp_lbl = f"IV 静注 (n={n_iv_merged})"
 
-    with col_t1_left:
-        # Merge nearby ternary coordinates into 5% grid bins so only ~90 merged density bubbles render (instantaneous)
-        tern_df = df_empirical_space.copy()
-        s3 = tern_df["il_mol_pct"] + tern_df["hl_mol_pct"] + tern_df["chol_mol_pct"]
-        tern_df["a_norm"] = tern_df["il_mol_pct"] / s3 * 100.0
-        tern_df["b_norm"] = tern_df["hl_mol_pct"] / s3 * 100.0
-        tern_df["c_norm"] = tern_df["chol_mol_pct"] / s3 * 100.0
-        tern_df["ratio_key"] = (
-            tern_df["il_mol_pct"].round(1).astype(str)
-            + " : " + tern_df["hl_mol_pct"].round(1).astype(str)
-            + " : " + tern_df["chol_mol_pct"].round(1).astype(str)
-            + " : " + tern_df["peg_mol_pct"].round(1).astype(str)
-        )
+    unified_ratio_rows = []
+    for _, r in sc_sub.iterrows():
+        unified_ratio_rows.append({
+            "raw_csv_file": "data/raw/LNP_ATLAS.csv",
+            "processed_table": "df_atlas_sc_im",
+            "used_in_charts": "图1A, 图1B, 图1C, 图2A–2D",
+            "short_group": sc_grp_lbl,
+            "route": "SC",
+            "record_id": r["record_id"],
+            "il_name": str(r["ionizable_lipid"]),
+            "hl_name": str(r["helper_lipid"]),
+            "chol_name": str(r["sterol_lipid"]),
+            "peg_name": str(r["peg_lipid"]),
+            "molar_ratio_str": str(r["molar_ratio_str"]),
+            "il_mol_pct": float(r["il_mol_pct"]),
+            "hl_mol_pct": float(r["hl_mol_pct"]),
+            "chol_mol_pct": float(r["chol_mol_pct"]),
+            "peg_mol_pct": float(r["peg_mol_pct"]),
+            "size_nm": r["size_nm_obs"],
+            "ee_pct": r["ee_pct_obs"],
+            "pdi": r["pdi_obs"],
+            "zeta_mv": r["zeta_mv_obs"],
+            "source_ref": str(r["publication_id"]),
+        })
+    for _, r in im_sub.iterrows():
+        unified_ratio_rows.append({
+            "raw_csv_file": "data/raw/LNP_ATLAS.csv",
+            "processed_table": "df_atlas_sc_im",
+            "used_in_charts": "图1A, 图1B, 图1C, 图2A–2D",
+            "short_group": im_grp_lbl,
+            "route": "IM",
+            "record_id": r["record_id"],
+            "il_name": str(r["ionizable_lipid"]),
+            "hl_name": str(r["helper_lipid"]),
+            "chol_name": str(r["sterol_lipid"]),
+            "peg_name": str(r["peg_lipid"]),
+            "molar_ratio_str": str(r["molar_ratio_str"]),
+            "il_mol_pct": float(r["il_mol_pct"]),
+            "hl_mol_pct": float(r["hl_mol_pct"]),
+            "chol_mol_pct": float(r["chol_mol_pct"]),
+            "peg_mol_pct": float(r["peg_mol_pct"]),
+            "size_nm": r["size_nm_obs"],
+            "ee_pct": r["ee_pct_obs"],
+            "pdi": r["pdi_obs"],
+            "zeta_mv": r["zeta_mv_obs"],
+            "source_ref": str(r["publication_id"]),
+        })
+    for _, r in df_im_active.iterrows():
+        is_witten = "WITTEN" in str(r["dataset_source"]).upper()
+        unified_ratio_rows.append({
+            "raw_csv_file": "data/raw/WITTEN_NATBIOTECH_2024.csv" if is_witten else "data/raw/LNPDB.csv",
+            "processed_table": "df_im_active",
+            "used_in_charts": "图1A, 图1B, 图1C, 图3C",
+            "short_group": im_grp_lbl,
+            "route": "IM",
+            "record_id": str(r["LNP_ID"]),
+            "il_name": str(r["IL_name"]),
+            "hl_name": str(r["HL_name"]),
+            "chol_name": "Cholesterol",
+            "peg_name": str(r["PEG_name"]),
+            "molar_ratio_str": str(r["molar_ratio_str"]),
+            "il_mol_pct": float(r["il_mol_pct"]),
+            "hl_mol_pct": float(r["hl_mol_pct"]),
+            "chol_mol_pct": float(r["chol_mol_pct"]),
+            "peg_mol_pct": float(r["peg_mol_pct"]),
+            "size_nm": np.nan,
+            "ee_pct": np.nan,
+            "pdi": np.nan,
+            "zeta_mv": np.nan,
+            "source_ref": str(r["publication_id"]),
+        })
+    for _, r in iv_atlas_sub.iterrows():
+        unified_ratio_rows.append({
+            "raw_csv_file": "data/raw/LNP_ATLAS.csv",
+            "processed_table": "iv_atlas_sub",
+            "used_in_charts": "图1A, 图1B, 图1C",
+            "short_group": iv_grp_lbl,
+            "route": "IV",
+            "record_id": str(r["record_id"]),
+            "il_name": str(r["ionizable_lipid"]),
+            "hl_name": str(r["helper_lipid"]),
+            "chol_name": str(r["sterol_lipid"]),
+            "peg_name": str(r["peg_lipid"]),
+            "molar_ratio_str": str(r["molar_ratio_str"]),
+            "il_mol_pct": float(r["il_mol_pct"]),
+            "hl_mol_pct": float(r["hl_mol_pct"]),
+            "chol_mol_pct": float(r["chol_mol_pct"]),
+            "peg_mol_pct": float(r["peg_mol_pct"]),
+            "size_nm": r["size_nm_obs"],
+            "ee_pct": r["ee_pct_obs"],
+            "pdi": r["pdi_obs"],
+            "zeta_mv": r["zeta_mv_obs"],
+            "source_ref": str(r["publication_id"]),
+        })
+    for _, r in iv_lnpdb_sub.iterrows():
+        unified_ratio_rows.append({
+            "raw_csv_file": "data/raw/LNPDB.csv",
+            "processed_table": "iv_lnpdb_sub",
+            "used_in_charts": "图1A, 图1B, 图1C",
+            "short_group": iv_grp_lbl,
+            "route": "IV",
+            "record_id": str(r["LNP_ID"]),
+            "il_name": str(r["IL_name"]),
+            "hl_name": str(r["HL_name"]),
+            "chol_name": "Cholesterol",
+            "peg_name": str(r["PEG_name"]),
+            "molar_ratio_str": str(r["molar_ratio_str"]),
+            "il_mol_pct": float(r["il_mol_pct"]),
+            "hl_mol_pct": float(r["hl_mol_pct"]),
+            "chol_mol_pct": float(r["chol_mol_pct"]),
+            "peg_mol_pct": float(r["peg_mol_pct"]),
+            "size_nm": float(r["Experiment_value"]) if str(r["Experiment_method"]) == "diameter" else np.nan,
+            "ee_pct": np.nan,
+            "pdi": np.nan,
+            "zeta_mv": np.nan,
+            "source_ref": str(r["publication_id"]),
+        })
+    for _, r in iv_witten_sub.iterrows():
+        unified_ratio_rows.append({
+            "raw_csv_file": "data/raw/WITTEN_NATBIOTECH_2024.csv",
+            "processed_table": "iv_witten_sub",
+            "used_in_charts": "图1A, 图1B, 图1C",
+            "short_group": iv_grp_lbl,
+            "route": "IV",
+            "record_id": str(r["LNP_ID"]),
+            "il_name": str(r["IL_name"]),
+            "hl_name": str(r["HL_name"]),
+            "chol_name": "Cholesterol",
+            "peg_name": str(r["PEG_name"]),
+            "molar_ratio_str": str(r["molar_ratio_str"]),
+            "il_mol_pct": float(r["il_mol_pct"]),
+            "hl_mol_pct": float(r["hl_mol_pct"]),
+            "chol_mol_pct": float(r["chol_mol_pct"]),
+            "peg_mol_pct": float(r["peg_mol_pct"]),
+            "size_nm": np.nan,
+            "ee_pct": np.nan,
+            "pdi": np.nan,
+            "zeta_mv": np.nan,
+            "source_ref": str(r["publication_id"]),
+        })
+    for _, r in iv_hsc_sub.iterrows():
+        unified_ratio_rows.append({
+            "raw_csv_file": "data/raw/LNP_HSC_ATLAS_2025.csv",
+            "processed_table": "iv_hsc_sub",
+            "used_in_charts": "图1A, 图1B, 图1C",
+            "short_group": iv_grp_lbl,
+            "route": "IV",
+            "record_id": str(r["LNP_ID"]),
+            "il_name": str(r["IL_name"]),
+            "hl_name": str(r["HL_name"]),
+            "chol_name": str(r["Chol_name"]),
+            "peg_name": str(r["PEG_name"]),
+            "molar_ratio_str": str(r["molar_ratio_str"]),
+            "il_mol_pct": float(r["il_mol_pct"]),
+            "hl_mol_pct": float(r["hl_mol_pct"]),
+            "chol_mol_pct": float(r["chol_mol_pct"]),
+            "peg_mol_pct": float(r["peg_mol_pct"]),
+            "size_nm": np.nan,
+            "ee_pct": np.nan,
+            "pdi": np.nan,
+            "zeta_mv": np.nan,
+            "source_ref": str(r["publication_id"]),
+        })
+    df_all_ratios = pd.DataFrame(unified_ratio_rows)
 
-        # Exact ternary-normalized quantiles (matching Plotly's a + b + c = 100 coordinate system)
-        a_q = tern_df["a_norm"].quantile([0.05, 0.25, 0.75, 0.95]).to_dict()
-        b_q = tern_df["b_norm"].quantile([0.05, 0.25, 0.75, 0.95]).to_dict()
-        c_q = tern_df["c_norm"].quantile([0.05, 0.25, 0.75, 0.95]).to_dict()
-
-        p5_95_pts = compute_ternary_polygon((a_q[0.05], a_q[0.95]), (b_q[0.05], b_q[0.95]), (c_q[0.05], c_q[0.95]))
-        p25_75_pts = compute_ternary_polygon((a_q[0.25], a_q[0.75]), (b_q[0.25], b_q[0.75]), (c_q[0.25], c_q[0.75]))
-
-        in_p25_75_cnt = int((
-            tern_df["a_norm"].between(a_q[0.25] - 0.05, a_q[0.75] + 0.05)
-            & tern_df["b_norm"].between(b_q[0.25] - 0.05, b_q[0.75] + 0.05)
-            & tern_df["c_norm"].between(c_q[0.25] - 0.05, c_q[0.75] + 0.05)
-        ).sum())
-        in_p5_95_cnt = int((
-            tern_df["a_norm"].between(a_q[0.05] - 0.05, a_q[0.95] + 0.05)
-            & tern_df["b_norm"].between(b_q[0.05] - 0.05, b_q[0.95] + 0.05)
-            & tern_df["c_norm"].between(c_q[0.05] - 0.05, c_q[0.95] + 0.05)
-        ).sum())
-
-        grid_step = 5.0
-        tern_df["a_bin"] = (tern_df["a_norm"] / grid_step).round() * grid_step
-        tern_df["b_bin"] = (tern_df["b_norm"] / grid_step).round() * grid_step
-
-        agg_tern = (
-            tern_df.groupby(["a_bin", "b_bin"], as_index=False)
-            .agg(
-                n_records=("record_id", "count"),
-                a_norm=("a_norm", "mean"),
-                b_norm=("b_norm", "mean"),
-                c_norm=("c_norm", "mean"),
-                il_mean=("il_mol_pct", "mean"),
-                hl_mean=("hl_mol_pct", "mean"),
-                chol_mean=("chol_mol_pct", "mean"),
-                peg_mean=("peg_mol_pct", "mean"),
-                top_ratio=("ratio_key", lambda s: s.value_counts().index[0]),
-                n_atlas=("dataset_source", lambda s: int((s == "LNP_ATLAS (Literature)").sum())),
-                n_lnpdb=("dataset_source", lambda s: int((s != "LNP_ATLAS (Literature)").sum())),
-            )
-        )
-        # Scale marker size by log10(n_records): n=1 -> 6px, n=100 -> 18px, n=5827 -> 29px
-        agg_tern["marker_size"] = 5.5 + 6.2 * np.log10(agg_tern["n_records"].clip(lower=1))
-        agg_tern["cluster_label"] = np.where(
-            agg_tern["n_records"] >= 300,
-            "n=" + agg_tern["n_records"].astype(str),
-            "",
-        )
-
-        fig_tern = go.Figure()
-        fig_tern.add_trace(
-            go.Scatterternary(
-                a=[p[0] for p in p5_95_pts],
-                b=[p[1] for p in p5_95_pts],
-                c=[p[2] for p in p5_95_pts],
-                mode="lines",
-                line=dict(color="#94a3b8", width=1.6, dash="dot"),
-                fill="toself",
-                fillcolor="rgba(148, 163, 184, 0.06)",
-                name=f"数据集 P5–P95 边界 (框内 {in_p5_95_cnt:,} 条, {in_p5_95_cnt/len(tern_df)*100:.1f}%)",
-            )
-        )
-        fig_tern.add_trace(
-            go.Scatterternary(
-                a=[p[0] for p in p25_75_pts],
-                b=[p[1] for p in p25_75_pts],
-                c=[p[2] for p in p25_75_pts],
-                mode="lines",
-                line=dict(color="#10b981", width=2.4, dash="dash"),
-                fill="toself",
-                fillcolor="rgba(16, 185, 129, 0.18)",
-                name=f"数据集 P25–P75 核心区 (框内 {in_p25_75_cnt:,} 条, {in_p25_75_cnt/len(tern_df)*100:.1f}%)",
-            )
-        )
-
-        fig_tern.add_trace(
-            go.Scatterternary(
-                a=agg_tern["a_norm"],
-                b=agg_tern["b_norm"],
-                c=agg_tern["c_norm"],
-                mode="markers+text",
-                name=f"5%网格合并实测簇 (共 {len(agg_tern)} 个网格点汇总 15,513 条记录)",
-                marker=dict(
-                    size=agg_tern["marker_size"],
-                    color=agg_tern["peg_mean"].clip(0.5, 5.0),
-                    colorscale="Viridis",
-                    cmin=0.5,
-                    cmax=5.0,
-                    colorbar=dict(
-                        title=dict(text="第4组分 PEG<br>均值 (mol%)", font=dict(color="#e2e8f0", size=11)),
-                        tickfont=dict(color="#cbd5e1", size=10),
-                        thickness=12,
-                        len=0.55,
-                        x=1.02,
+    # --------------------------------------------------------------------------
+    # Fig 1A: 1x4 Subplots Box + All Data Points for IL%, HL%, Chol%, PEG%
+    # --------------------------------------------------------------------------
+    render_chart_header(
+        f"图 1A：SC 皮下 (n={n_sc_atlas})、IM 肌注 (n={n_im_merged}) 与 IV 静注 (n={n_iv_merged}) 四组分摩尔比分布对比 (合并四库共 {len(df_all_ratios):,} 条)",
+        "data/raw/LNP_ATLAS.csv + LNPDB.csv + WITTEN_NATBIOTECH_2024.csv + LNP_HSC_ATLAS_2025.csv → 合并表 df_all_ratios (IL 与 Chol 子图设 dtick=10 并标注 50% 红虚线)",
+    )
+    fig_1a = make_subplots(
+        rows=1,
+        cols=4,
+        subplot_titles=(
+            "1. 可电离脂质 IL (mol%)",
+            "2. 辅助脂质 HL (mol%)",
+            "3. 胆固醇 Chol (mol%)",
+            "4. PEG-脂质 (mol%)",
+        ),
+        horizontal_spacing=0.06,
+    )
+    group_specs = [
+        (sc_grp_lbl, f"SC 皮下注射 (n={n_sc_atlas})", "#10b981"),
+        (im_grp_lbl, f"IM 肌肉注射 (合并三库, n={n_im_merged})", "#38bdf8"),
+        (iv_grp_lbl, f"IV 静脉注射 (合并四库, n={n_iv_merged})", "#a855f7"),
+    ]
+    comp_cols = [
+        ("il_mol_pct", "摩尔比 (mol%)", 1),
+        ("hl_mol_pct", "", 2),
+        ("chol_mol_pct", "", 3),
+        ("peg_mol_pct", "", 4),
+    ]
+    for c_col, c_title, col_idx in comp_cols:
+        for s_grp, full_lbl, clr in group_specs:
+            sub_g = df_all_ratios[df_all_ratios["short_group"] == s_grp]
+            if c_col == "peg_mol_pct" and focus_core_range:
+                sub_g = sub_g[sub_g["peg_mol_pct"] <= 10.5]
+            fig_1a.add_trace(
+                go.Box(
+                    x=sub_g["short_group"],
+                    y=sub_g[c_col],
+                    name=full_lbl,
+                    legendgroup=s_grp,
+                    showlegend=(col_idx == 1),
+                    boxpoints="all",
+                    jitter=0.42,
+                    pointpos=0.0,
+                    boxmean=True,
+                    marker=dict(size=5.5, color=clr, opacity=0.72, line=dict(width=0.5, color="#ffffff")),
+                    line=dict(color=clr, width=1.8),
+                    fillcolor="rgba(15, 23, 42, 0.45)",
+                    hovertext=(
+                        "<b>" + sub_g["record_id"] + " (" + sub_g["route"] + ")</b>"
+                        + "<br>摩尔比: " + sub_g["molar_ratio_str"]
+                        + "<br>四组分: " + sub_g["il_name"] + " / " + sub_g["hl_name"] + " / Chol / " + sub_g["peg_name"]
+                        + "<br>原始文件: " + sub_g["raw_csv_file"]
                     ),
-                    opacity=0.88,
-                    line=dict(width=1.2, color="#0f172a"),
+                    hoverinfo="y+text",
                 ),
-                text=agg_tern["cluster_label"],
-                textposition="middle right",
-                textfont=dict(size=11, color="#ffffff"),
+                row=1,
+                col=col_idx,
+            )
+        fig_1a.update_yaxes(title_text=c_title, row=1, col=col_idx)
+        if col_idx in (1, 3):
+            fig_1a.update_yaxes(dtick=10, row=1, col=col_idx)
+            fig_1a.add_hline(
+                y=50.0,
+                line_dash="dash",
+                line_color="#ef4444",
+                line_width=1.8,
+                annotation_text="<b>50%</b>",
+                annotation_position="top right",
+                annotation_font=dict(size=10.5, color="#ef4444"),
+                row=1,
+                col=col_idx,
+            )
+        elif col_idx == 2:
+            fig_1a.update_yaxes(dtick=10, row=1, col=col_idx)
+
+    apply_dark_layout(fig_1a, height=460, bottom_margin=105, top_margin=42, legend_y=-0.20)
+    st.plotly_chart(fig_1a, use_container_width=True, theme=None)
+
+    # --------------------------------------------------------------------------
+    # Fig 1B & Fig 1C: 100% Stacked Bar of Structured Formulations + Helper/PEG Lipid Breakdown
+    # --------------------------------------------------------------------------
+    col_1b, col_1c = st.columns([1.12, 0.88])
+
+    with col_1b:
+        render_chart_header(
+            "图 1B：SC、IM 与 IV 四组分摩尔比 100% 堆叠水平对比 (宽度≥6.5% 显式标注数值，窄段悬停查看)",
+            "df_all_ratios 聚合生成 stack_df (上:三大途径全组均值 ｜ 中:同配比跨途径配对 ｜ 下:主流骨架按IL%排序)",
+        )
+        df_norm_r = df_all_ratios.copy()
+        df_norm_r["norm_ratio"] = (
+            df_norm_r["il_mol_pct"].round(1).astype(str)
+            + " : "
+            + df_norm_r["hl_mol_pct"].round(1).astype(str)
+            + " : "
+            + df_norm_r["chol_mol_pct"].round(1).astype(str)
+            + " : "
+            + df_norm_r["peg_mol_pct"].map(lambda v: f"{v:.2f}")
+        )
+        norm_grp = (
+            df_norm_r.groupby(["route", "norm_ratio"], as_index=False)
+            .agg(
+                n=("record_id", "count"),
+                il_pct=("il_mol_pct", "mean"),
+                hl_pct=("hl_mol_pct", "mean"),
+                chol_pct=("chol_mol_pct", "mean"),
+                peg_pct=("peg_mol_pct", "mean"),
+                size_med=("size_nm", "median"),
+                ee_med=("ee_pct", "median"),
+                hl_mode=("hl_name", lambda s: s.mode().iloc[0] if len(s.mode()) > 0 else ""),
+                peg_mode=("peg_name", lambda s: s.mode().iloc[0] if len(s.mode()) > 0 else ""),
+            )
+        )
+
+        clean_specs = [
+            ("IM", "34.1 : 15.6 : 45.4 : 4.88", "🔵 [IM·高PEG] 34.1:15.6:45.4:4.88"),
+            ("IV", "35.0 : 16.0 : 46.5 : 2.50", "🟣 [IV·主流] 35.0:16.0:46.5:2.50"),
+            ("IM", "35.0 : 16.0 : 46.5 : 2.50", "🔵 [IM·主流] 35.0:16.0:46.5:2.50"),
+            ("SC", "38.5 : 17.6 : 41.2 : 2.75", "🟢 [SC·主力] 38.5:17.6:41.2:2.75"),
+            ("IM", "40.0 : 30.0 : 28.5 : 1.50", "🔵 [IM·主流] 40.0:30.0:28.5:1.50"),
+            ("IV", "50.0 : 10.0 : 38.5 : 1.50", "🟣 [IV·主流] 50.0:10.0:38.5:1.50"),
+            ("IM", "50.0 : 10.0 : 38.5 : 1.50", "🔵 [IM·主流] 50.0:10.0:38.5:1.50"),
+            ("IM", "40.0 : 10.0 : 48.0 : 2.00", "🔵 [配对3·IM] 40.0:10.0:48.0:2.00"),
+            ("SC", "40.0 : 10.0 : 48.0 : 2.00", "🟢 [配对3·SC] 40.0:10.0:48.0:2.00"),
+            ("IM", "45.0 : 10.0 : 42.5 : 2.50", "🔵 [配对2·IM] 45.0:10.0:42.5:2.50"),
+            ("SC", "45.0 : 10.0 : 42.5 : 2.50", "🟢 [配对2·SC] 45.0:10.0:42.5:2.50"),
+            ("IM", "46.3 : 9.4 : 42.7 : 1.60", "🔵 [配对1·IM] 46.3:9.4:42.7:1.60"),
+            ("SC", "46.3 : 9.4 : 42.7 : 1.60", "🟢 [配对1·SC] 46.3:9.4:42.7:1.60"),
+        ]
+
+        stack_rows = []
+        for r_t, n_str, lbl_prefix in clean_specs:
+            m_row = norm_grp[(norm_grp["route"] == r_t) & (norm_grp["norm_ratio"] == n_str)]
+            if len(m_row) > 0:
+                r0 = m_row.iloc[0]
+                sz_txt = f"{r0['size_med']:.1f} nm" if pd.notna(r0["size_med"]) else "仅测体内表达"
+                ee_txt = f"{r0['ee_med']:.1f}%" if pd.notna(r0["ee_med"]) else "未测"
+                stack_rows.append({
+                    "y_label": f"{lbl_prefix} (n={int(r0['n'])})",
+                    "il_pct": float(r0["il_pct"]),
+                    "hl_pct": float(r0["hl_pct"]),
+                    "chol_pct": float(r0["chol_pct"]),
+                    "peg_pct": float(r0["peg_pct"]),
+                    "hover_detail": f"代表脂质: {r0['hl_mode']} / {r0['peg_mode']} | 中位粒径: {sz_txt} | 中位包封率: {ee_txt}",
+                })
+
+        for g_key, g_lbl in [
+            (iv_grp_lbl, f"★ [全组均值·IV] 合并三库 (n={n_iv_merged})"),
+            (im_grp_lbl, f"★ [全组均值·IM] 合并三库 (n={n_im_merged})"),
+            (sc_grp_lbl, f"★ [全组均值·SC] LNP_ATLAS (n={n_sc_atlas})"),
+        ]:
+            sub_m = df_all_ratios[df_all_ratios["short_group"] == g_key]
+            tot_m = (
+                sub_m["il_mol_pct"].mean()
+                + sub_m["hl_mol_pct"].mean()
+                + sub_m["chol_mol_pct"].mean()
+                + sub_m["peg_mol_pct"].mean()
+            )
+            sz_m = sub_m["size_nm"].median()
+            ee_m = sub_m["ee_pct"].median()
+            stack_rows.append({
+                "y_label": g_lbl,
+                "il_pct": float(sub_m["il_mol_pct"].mean() / tot_m * 100.0),
+                "hl_pct": float(sub_m["hl_mol_pct"].mean() / tot_m * 100.0),
+                "chol_pct": float(sub_m["chol_mol_pct"].mean() / tot_m * 100.0),
+                "peg_pct": float(sub_m["peg_mol_pct"].mean() / tot_m * 100.0),
+                "hover_detail": (
+                    f"实测中位粒径: {sz_m:.1f} nm | 实测中位 EE: {ee_m:.1f}%"
+                    if pd.notna(sz_m)
+                    else "全组均为动物体内表达记录"
+                ),
+            })
+
+        stack_df = pd.DataFrame(stack_rows)
+
+        fig_1b = go.Figure()
+        for comp_key, comp_label, comp_color in [
+            ("il_pct", "第1组分: IL (mol%)", "#38bdf8"),
+            ("hl_pct", "第2组分: HL (mol%)", "#f59e0b"),
+            ("chol_pct", "第3组分: Chol (mol%)", "#a855f7"),
+            ("peg_pct", "第4组分: PEG (mol%)", "#10b981"),
+        ]:
+            fig_1b.add_trace(
+                go.Bar(
+                    y=stack_df["y_label"],
+                    x=stack_df[comp_key],
+                    name=comp_label,
+                    orientation="h",
+                    marker=dict(color=comp_color, line=dict(width=0.8, color="#0f172a")),
+                    text=stack_df[comp_key].map(lambda v: f"{v:.1f}%" if v >= 6.5 else ""),
+                    textposition="inside",
+                    insidetextanchor="middle",
+                    textfont=dict(size=9.5, color="#0f172a" if comp_key in ("il_pct", "hl_pct", "peg_pct") else "#ffffff"),
+                    hovertext=(
+                        "<b>" + stack_df["y_label"] + "</b>"
+                        + f"<br><b>{comp_label}: " + stack_df[comp_key].round(2).astype(str) + "%</b>"
+                        + "<br>完整四组分: IL=" + stack_df["il_pct"].round(1).astype(str) + "% | HL=" + stack_df["hl_pct"].round(1).astype(str) + "% | Chol=" + stack_df["chol_pct"].round(1).astype(str) + "% | PEG=" + stack_df["peg_pct"].round(2).astype(str) + "%"
+                        + "<br>" + stack_df["hover_detail"]
+                    ),
+                    hoverinfo="text",
+                )
+            )
+        fig_1b.update_layout(
+            barmode="stack",
+            xaxis_title="四组分摩尔百分比 (0–100 mol%)",
+            yaxis_title="",
+            yaxis=dict(categoryorder="array", categoryarray=stack_df["y_label"].tolist(), tickfont=dict(size=10)),
+        )
+        fig_1b.update_xaxes(range=[0, 100.5])
+        apply_dark_layout(fig_1b, height=540, bottom_margin=105, top_margin=18, left_margin=10, right_margin=18, legend_y=-0.16)
+        st.plotly_chart(fig_1b, use_container_width=True, theme=None)
+
+    with col_1c:
+        render_chart_header(
+            "图 1C：SC、IM 与 IV 辅助磷脂 (HL) 及 PEG-脂质结构选型构成比 (%)",
+            "df_all_ratios 按辅助脂质 (DSPC vs DOPE vs DOTAP) 与 PEG 酰基链分类统计 (对应下方表 1.1 & 表 1.3)",
+        )
+        df_all_ratios["hl_cat"] = np.where(
+            df_all_ratios["hl_name"].str.upper().str.contains("DOPE"),
+            "DOPE (不饱和磷脂)",
+            np.where(
+                df_all_ratios["hl_name"].str.upper().str.contains("DSPC"),
+                "DSPC (饱和磷脂)",
+                "DOTAP / 其他",
+            ),
+        )
+
+        def classify_peg(p_str: str) -> str:
+            u = str(p_str).upper()
+            if "CERAMIDE" in u:
+                return "Ceramide-PEG2000"
+            if "ALC-0159" in u:
+                return "C14 ALC-0159"
+            if any(k in u for k in ["C14", "DMG", "DMPE"]):
+                return "C14 DMG/DMPE/C14-PEG"
+            if any(k in u for k in ["DSPE", "DSG", "DPG", "DOG"]):
+                return "C16/C18 长链 PEG"
+            return "未具名 PEG (1.5%)"
+
+        df_all_ratios["peg_cat"] = df_all_ratios["peg_name"].map(classify_peg)
+
+        fig_1c = make_subplots(
+            rows=1,
+            cols=2,
+            subplot_titles=("辅助脂质 (HL) 占比", "PEG-脂质占比"),
+            horizontal_spacing=0.14,
+        )
+
+        hl_colors = {
+            "DOPE (不饱和磷脂)": "#f59e0b",
+            "DSPC (饱和磷脂)": "#38bdf8",
+            "DOTAP / 其他": "#a855f7",
+        }
+        hl_ct = (
+            df_all_ratios.groupby(["short_group", "hl_cat"])["record_id"]
+            .count()
+            .unstack(fill_value=0)
+        )
+        hl_pct_df = hl_ct.div(hl_ct.sum(axis=1), axis=0) * 100.0
+        grp_order = [sc_grp_lbl, im_grp_lbl, iv_grp_lbl]
+        hl_pct_df = hl_pct_df.reindex(grp_order)
+        hl_ct = hl_ct.reindex(grp_order)
+
+        for hl_k, clr in hl_colors.items():
+            if hl_k in hl_pct_df.columns:
+                vals = hl_pct_df[hl_k]
+                cnts = hl_ct[hl_k]
+                fig_1c.add_trace(
+                    go.Bar(
+                        x=hl_pct_df.index,
+                        y=vals,
+                        name=f"HL: {hl_k}",
+                        marker=dict(color=clr),
+                        text=[f"{v:.0f}% (n={c})" if v >= 10 else "" for v, c in zip(vals, cnts)],
+                        textposition="inside",
+                        textfont=dict(size=9.5),
+                    ),
+                    row=1,
+                    col=1,
+                )
+
+        peg_colors = {
+            "C14 DMG/DMPE/C14-PEG": "#10b981",
+            "C14 ALC-0159": "#34d399",
+            "Ceramide-PEG2000": "#2dd4bf",
+            "C16/C18 长链 PEG": "#f43f5e",
+            "未具名 PEG (1.5%)": "#64748b",
+        }
+        peg_ct = (
+            df_all_ratios.groupby(["short_group", "peg_cat"])["record_id"]
+            .count()
+            .unstack(fill_value=0)
+        )
+        peg_pct_df = peg_ct.div(peg_ct.sum(axis=1), axis=0) * 100.0
+        peg_pct_df = peg_pct_df.reindex(grp_order)
+        peg_ct = peg_ct.reindex(grp_order)
+
+        for peg_k, clr in peg_colors.items():
+            if peg_k in peg_pct_df.columns:
+                vals = peg_pct_df[peg_k]
+                cnts = peg_ct[peg_k]
+                fig_1c.add_trace(
+                    go.Bar(
+                        x=peg_pct_df.index,
+                        y=vals,
+                        name=f"PEG: {peg_k}",
+                        marker=dict(color=clr),
+                        text=[f"{v:.0f}% (n={c})" if v >= 10 else "" for v, c in zip(vals, cnts)],
+                        textposition="inside",
+                        textfont=dict(size=9.5),
+                    ),
+                    row=1,
+                    col=2,
+                )
+
+        fig_1c.update_layout(barmode="stack")
+        fig_1c.update_yaxes(title_text="样本占比 (%)", range=[0, 105], row=1, col=1)
+        fig_1c.update_yaxes(range=[0, 105], row=1, col=2)
+        apply_dark_layout(fig_1c, height=540, bottom_margin=135, top_margin=38, legend_y=-0.22)
+        st.plotly_chart(fig_1c, use_container_width=True, theme=None)
+
+    render_data_note(
+        f"<b>图 1A–1C 全样本配比统计摘要（当前显示总计 {len(df_all_ratios):,} 条记录；双口径对照：具名口径 1,833 条 vs 全量口径 2,093 条）：</b><br>"
+        f"• <b>四组分中位数对比</b>：<code>SC 皮下 (n={n_sc_atlas})</code> 为 <code>IL 38.5% / HL 10.0% / Chol 41.2% / PEG 2.50%</code>；"
+        f"<code>IM 肌注 (具名 n=349 / 全量 n=609)</code> 为 <code>IL 35.0% [全量 40.0%] / HL 16.0% / Chol 46.5% [全量 38.5%] / PEG 2.50% [全量 1.50%]</code>；"
+        f"<code>IV 静注 (n={n_iv_merged}, 含 LNP_HSC_ATLAS 27条肝外骨髓靶向队列)</code> 为 <code>IL 35.0% / HL 16.0% / Chol 46.5% / PEG 2.50%</code>。<br>"
+        f"• <b>50% 红虚线边界意义</b>：在图 1A 的 <code>IL</code> 与 <code>Chol</code> 子图中，<code>50%</code> 红虚线清晰界定了传统 <code>50:10:38.5:1.5</code> 阳离子主导骨架与皮下/淋巴结引流优选的低 IL 高胆固醇骨架（<code>35–38.5 : 16–17.6 : 41.2–46.5 : 2.5–2.75</code>）。"
+    )
+
+    t1_sub1, t1_sub2, t1_sub3, t1_sub4 = st.tabs([
+        f"表 1.1: 全样本配比合并表 (n={len(df_all_ratios):,})",
+        f"表 1.2: 图1B 堆叠图聚合表 (n={len(stack_df)})",
+        "表 1.3: SC vs IM vs IV 双口径统计汇总表",
+        "表 1.4: 9大文献队列对照表",
+    ])
+    with t1_sub1:
+        render_table_header(
+            f"表 1.1：图 1A–1C 合并处理后全样本配比审计表 (共 {len(df_all_ratios):,} 条)",
+            "data/raw/LNP_ATLAS.csv + LNPDB.csv + WITTEN_NATBIOTECH_2024.csv + LNP_HSC_ATLAS_2025.csv → 处理后表 df_all_ratios",
+        )
+        t1_audit_disp = df_all_ratios[
+            [
+                "raw_csv_file",
+                "processed_table",
+                "used_in_charts",
+                "short_group",
+                "route",
+                "record_id",
+                "il_name",
+                "hl_name",
+                "chol_name",
+                "peg_name",
+                "molar_ratio_str",
+                "il_mol_pct",
+                "hl_mol_pct",
+                "chol_mol_pct",
+                "peg_mol_pct",
+                "size_nm",
+                "ee_pct",
+                "pdi",
+                "zeta_mv",
+                "source_ref",
+            ]
+        ].rename(columns={
+            "raw_csv_file": "数据源文件",
+            "processed_table": "处理后表名",
+            "used_in_charts": "对应图表",
+            "short_group": "数据分组",
+            "route": "途径",
+            "record_id": "记录编号",
+            "il_name": "IL名称",
+            "hl_name": "HL名称",
+            "chol_name": "Chol名称",
+            "peg_name": "PEG名称",
+            "molar_ratio_str": "摩尔比(IL:HL:Chol:PEG)",
+            "il_mol_pct": "IL%",
+            "hl_mol_pct": "HL%",
+            "chol_mol_pct": "Chol%",
+            "peg_mol_pct": "PEG%",
+            "size_nm": "Size(nm)",
+            "ee_pct": "EE(%)",
+            "pdi": "PDI",
+            "zeta_mv": "Zeta(mV)",
+            "source_ref": "文献DOI/PMID",
+        })
+        st.dataframe(t1_audit_disp, use_container_width=True, hide_index=True)
+        st.download_button(
+            label=f"📥 导出表 1.1 全样本配比审计表 ({len(t1_audit_disp):,} 条, CSV)",
+            data=t1_audit_disp.to_csv(index=False).encode("utf-8-sig"),
+            file_name="tab1_fig1abc_merged_ratios_audit.csv",
+            mime="text/csv",
+        )
+    with t1_sub2:
+        render_table_header(
+            f"表 1.2：图 1B 结构化水平堆叠图逐行聚合审计表 (共 {len(stack_df)} 行)",
+            "由 df_all_ratios 按 (给药途径, 归一化四组分摩尔比) 聚合生成 → 处理后表 stack_df",
+        )
+        stack_audit = stack_df.iloc[::-1].rename(columns={
+            "y_label": "图1B行标签(从上到下)",
+            "il_pct": "IL均值(%)",
+            "hl_pct": "HL均值(%)",
+            "chol_pct": "Chol均值(%)",
+            "peg_pct": "PEG均值(%)",
+            "hover_detail": "代表脂质与粒径/EE摘要",
+        })
+        st.dataframe(stack_audit, use_container_width=True, hide_index=True)
+    with t1_sub3:
+        render_table_header(
+            "表 1.3：SC、IM 与 IV 四组分摩尔比及理化参数分位数统计汇总表（含具名口径 vs 全量口径对照）",
+            "同步展示具名四组分口径 (IM n=349) 与含 Unknown-PEG 全量口径 (IM n=609) 及 IV 对照 (n=1,463, 含 LNP_HSC_ATLAS 27条)",
+        )
+        im_named_only = df_im_mrna_invivo[
+            ~df_im_mrna_invivo["PEG_name"].astype(str).str.lower().isin(["unknown", "none", "nan"])
+        ].copy()
+        im_merged_named = pd.concat(
+            [
+                im_sub[["il_mol_pct", "hl_mol_pct", "chol_mol_pct", "peg_mol_pct", "molar_ratio_str"]],
+                im_named_only[["il_mol_pct", "hl_mol_pct", "chol_mol_pct", "peg_mol_pct", "molar_ratio_str"]],
+            ],
+            ignore_index=True,
+        )
+        im_merged_all_df = pd.concat(
+            [
+                im_sub[["il_mol_pct", "hl_mol_pct", "chol_mol_pct", "peg_mol_pct", "molar_ratio_str"]],
+                df_im_mrna_invivo[["il_mol_pct", "hl_mol_pct", "chol_mol_pct", "peg_mol_pct", "molar_ratio_str"]],
+            ],
+            ignore_index=True,
+        )
+        iv_merged_df = df_all_ratios[df_all_ratios["route"] == "IV"].copy()
+        stat_rows = []
+        for label_g, src_f, tbl_n, df_g, phys_src in [
+            ("SC 皮下注射 (具名=全量)", "LNP_ATLAS.csv", "sc_sub", sc_sub, sc_sub),
+            ("IM 肌肉注射 · 具名四组分口径", "ATLAS + LNPDB(具名) + Witten", "im_merged_named", im_merged_named, im_sub),
+            ("IM 肌肉注射 · 含Unknown全量口径", "ATLAS + LNPDB(全量) + Witten", "im_merged_all_df", im_merged_all_df, im_sub),
+            ("IV 静脉注射 · 合并对照", "ATLAS + LNPDB + Witten + HSC_ATLAS", "iv_merged_df", iv_merged_df, iv_atlas_sub),
+        ]:
+            sz = phys_src["size_nm_obs"].dropna()
+            pd_s = phys_src["pdi_obs"].dropna()
+            ee_s = phys_src["ee_pct_obs"].dropna()
+            zt_s = phys_src["zeta_mv_obs"].dropna()
+            row_d = {
+                "数据分组与统计口径": label_g,
+                "数据源文件": src_f,
+                "处理后表名": tbl_n,
+                "样本数 (n)": int(len(df_g)),
+                "IL中位数 [P25–P75] (%)": f"{df_g['il_mol_pct'].median():.1f} [{df_g['il_mol_pct'].quantile(0.25):.1f}–{df_g['il_mol_pct'].quantile(0.75):.1f}]",
+                "HL中位数 [P25–P75] (%)": f"{df_g['hl_mol_pct'].median():.1f} [{df_g['hl_mol_pct'].quantile(0.25):.1f}–{df_g['hl_mol_pct'].quantile(0.75):.1f}]",
+                "Chol中位数 [P25–P75] (%)": f"{df_g['chol_mol_pct'].median():.1f} [{df_g['chol_mol_pct'].quantile(0.25):.1f}–{df_g['chol_mol_pct'].quantile(0.75):.1f}]",
+                "PEG中位数 [P25–P75] (%)": f"{df_g['peg_mol_pct'].median():.2f} [{df_g['peg_mol_pct'].quantile(0.25):.2f}–{df_g['peg_mol_pct'].quantile(0.75):.2f}]",
+                "高频摩尔比": ", ".join(df_g["molar_ratio_str"].value_counts().head(2).index.tolist()),
+                "实测Size中位数[范围](nm)": f"{sz.median():.1f} [{sz.min():.1f}–{sz.max():.1f}] (n={len(sz)})" if len(sz) > 0 else "—",
+                "实测EE中位数[范围](%)": f"{ee_s.median():.1f} [{ee_s.min():.1f}–{ee_s.max():.1f}] (n={len(ee_s)})" if len(ee_s) > 0 else "—",
+                "实测PDI中位数(n)": f"{pd_s.median():.3f} (n={len(pd_s)})" if len(pd_s) > 0 else "—",
+                "实测Zeta中位数(mV)": f"{zt_s.median():.2f} (n={len(zt_s)})" if len(zt_s) > 0 else "—",
+            }
+            stat_rows.append(row_d)
+        st.dataframe(pd.DataFrame(stat_rows), use_container_width=True, hide_index=True)
+    with t1_sub4:
+        render_table_header(
+            "表 1.4：SC 与 IM 9 大文献研究队列汇总对照表",
+            "data/raw/LNP_ATLAS.csv + LNPDB.csv + WITTEN_NATBIOTECH_2024.csv → 处理后表 bundle['df_im_sc_cohorts']",
+        )
+        st.dataframe(df_im_sc_cohorts, use_container_width=True, hide_index=True)
+
+# ==============================================================================
+# TAB 2: SC vs IM SIZE / EE / PDI & RATIO-TO-PERFORMANCE RELATIONSHIPS
+# ==============================================================================
+with tab2:
+    # --------------------------------------------------------------------------
+    # Fig 2A: 1x4 Subplots comparing SC vs IM across Size (nm), EE (%), PDI, Zeta (mV)
+    # --------------------------------------------------------------------------
+    render_chart_header(
+        "图 2A：SC 与 IM 实测理化指标全样本分布对比 (粒径 Size / 包封率 EE / PDI / Zeta 电位)",
+        "data/raw/LNP_ATLAS.csv → 处理后表 df_atlas_sc_im (共 129 条：SC 21 条 + IM 108 条，对应下方表 2.1)",
+    )
+    fig_2a = make_subplots(
+        rows=1,
+        cols=4,
+        subplot_titles=(
+            f"粒径 Size (nm) [虚线={max_size_cut:.0f}nm]",
+            f"包封率 EE (%) [虚线={min_ee_cut:.0f}%]",
+            f"PDI [虚线={max_pdi_cut:.2f}]",
+            "Zeta (mV) [SC=9, IM=25]",
+        ),
+        horizontal_spacing=0.06,
+    )
+    phys_specs = [
+        ("size_nm_obs", "Size (nm)", max_size_cut, 1),
+        ("ee_pct_obs", "EE (%)", min_ee_cut, 2),
+        ("pdi_obs", "PDI", max_pdi_cut, 3),
+        ("zeta_mv_obs", "Zeta (mV)", 0.0, 4),
+    ]
+    for p_col, p_title, thresh_val, col_idx in phys_specs:
+        for r_code, r_zh, r_clr, r_sym in [
+            ("Subcutaneous", "SC 皮下注射", "#10b981", "diamond"),
+            ("Intramuscular", "IM 肌肉注射", "#38bdf8", "circle"),
+        ]:
+            sub_p = df_atlas_sc_im[
+                (df_atlas_sc_im["route"] == r_code) & df_atlas_sc_im[p_col].notna()
+            ].copy()
+            fig_2a.add_trace(
+                go.Box(
+                    x=[r_zh] * len(sub_p),
+                    y=sub_p[p_col],
+                    name=r_zh,
+                    legendgroup=r_code,
+                    showlegend=(col_idx == 1),
+                    boxpoints="all",
+                    jitter=0.42,
+                    pointpos=0.0,
+                    boxmean=True,
+                    marker=dict(
+                        size=7,
+                        symbol=r_sym,
+                        color=r_clr,
+                        opacity=0.85,
+                        line=dict(width=0.8, color="#ffffff"),
+                    ),
+                    line=dict(color=r_clr, width=1.8),
+                    fillcolor="rgba(15, 23, 42, 0.45)",
+                    hovertext=(
+                        "<b>" + sub_p["record_id"] + " (" + r_zh + ")</b>"
+                        + "<br>摩尔比: " + sub_p["molar_ratio_str"]
+                        + "<br>四组分: " + sub_p["ionizable_lipid"].astype(str) + " / " + sub_p["helper_lipid"].astype(str) + " / Chol / " + sub_p["peg_lipid"].astype(str)
+                        + "<br>Size=" + sub_p["size_nm_obs"].astype(str) + " nm | EE=" + sub_p["ee_pct_obs"].astype(str) + "% | PDI=" + sub_p["pdi_obs"].astype(str) + " | Zeta=" + sub_p["zeta_mv_obs"].astype(str) + " mV"
+                    ),
+                    hoverinfo="y+text",
+                ),
+                row=1,
+                col=col_idx,
+            )
+        fig_2a.add_hline(
+            y=thresh_val,
+            line_dash="dash",
+            line_color="#f59e0b",
+            row=1,
+            col=col_idx,
+        )
+        fig_2a.update_yaxes(title_text=p_title if col_idx == 1 else "", row=1, col=col_idx)
+
+    apply_dark_layout(fig_2a, height=440, bottom_margin=105, top_margin=42, legend_y=-0.20)
+    st.plotly_chart(fig_2a, use_container_width=True, theme=None)
+
+    # --------------------------------------------------------------------------
+    # Fig 2B & Fig 2C: Clean SC vs IM Size vs EE & PEG% x IL% colored by EE%
+    # --------------------------------------------------------------------------
+    col_2b, col_2c = st.columns(2)
+
+    with col_2b:
+        plot_pool = df_atlas_sc_im.dropna(subset=["size_nm_obs", "ee_pct_obs"]).copy()
+        render_chart_header(
+            f"图 2B：SC (菱形, n={(plot_pool['route']=='Subcutaneous').sum()}) 与 IM (圆/方, n={(plot_pool['route']=='Intramuscular').sum()}) 实测粒径 vs 包封率分布",
+            "data/raw/LNP_ATLAS.csv → df_atlas_sc_im 中 Size 与 EE 同时非空子集 plot_pool (共 88 条，对应下方表 2.1)",
+        )
+        plot_pool["hl_short"] = np.where(
+            plot_pool["helper_lipid"].astype(str).str.upper().str.contains("DSPC"),
+            "DSPC",
+            "DOPE",
+        )
+        plot_pool["route_hl_group"] = np.where(
+            plot_pool["route"] == "Subcutaneous",
+            "SC 皮下 · " + plot_pool["hl_short"],
+            "IM 肌注 · " + plot_pool["hl_short"],
+        )
+
+        fig_2b = go.Figure()
+        series_2b = [
+            ("SC 皮下 · DSPC", "#10b981", "diamond", 13, 1.8),
+            ("SC 皮下 · DOPE", "#34d399", "diamond-tall", 13, 1.8),
+            ("IM 肌注 · DSPC", "#38bdf8", "circle", 9.5, 0.9),
+            ("IM 肌注 · DOPE", "#f59e0b", "square", 9.0, 0.9),
+        ]
+        for grp_name, clr, sym, sz_m, lw in series_2b:
+            sub_df = plot_pool[plot_pool["route_hl_group"] == grp_name]
+            if len(sub_df) == 0:
+                continue
+            fig_2b.add_trace(
+                go.Scatter(
+                    x=sub_df["size_nm_obs"],
+                    y=sub_df["ee_pct_obs"],
+                    mode="markers",
+                    name=f"{grp_name} (n={len(sub_df)})",
+                    marker=dict(
+                        size=sz_m,
+                        symbol=sym,
+                        color=clr,
+                        opacity=0.90,
+                        line=dict(width=lw, color="#ffffff"),
+                    ),
+                    hovertext=(
+                        "<b>" + sub_df["record_id"] + " (" + grp_name + ")</b>"
+                        + "<br>摩尔比 (IL:HL:Chol:PEG): " + sub_df["molar_ratio_str"]
+                        + "<br>四组分: " + sub_df["ionizable_lipid"].astype(str) + " / " + sub_df["helper_lipid"].astype(str) + " / Chol / " + sub_df["peg_lipid"].astype(str)
+                        + "<br><b>粒径 Size = " + sub_df["size_nm_obs"].round(1).astype(str) + " nm | 包封率 EE = " + sub_df["ee_pct_obs"].round(1).astype(str) + "% | PDI = " + sub_df["pdi_obs"].astype(str) + "</b>"
+                        + "<br>工艺: " + sub_df["mixing_method_label"]
+                    ),
+                    hoverinfo="text",
+                )
+            )
+
+        fig_2b.add_vline(x=max_size_cut, line_dash="dash", line_color="#10b981")
+        fig_2b.add_hline(y=min_ee_cut, line_dash="dash", line_color="#38bdf8")
+        fig_2b.update_layout(
+            xaxis_title="实测粒径 Size (nm)",
+            yaxis_title="实测包封率 EE (%)",
+        )
+        if focus_core_range:
+            fig_2b.update_xaxes(range=[44, 192])
+            fig_2b.update_yaxes(range=[4, 105])
+        apply_dark_layout(fig_2b, height=490, bottom_margin=115, top_margin=20)
+        st.plotly_chart(fig_2b, use_container_width=True, theme=None)
+
+    with col_2c:
+        ratio_ee_pool = df_atlas_sc_im.dropna(subset=["peg_mol_pct", "il_mol_pct", "ee_pct_obs", "size_nm_obs"]).copy()
+        if focus_core_range:
+            ratio_ee_pool = ratio_ee_pool[ratio_ee_pool["peg_mol_pct"] <= 10.5].copy()
+
+        sc_ree = ratio_ee_pool[ratio_ee_pool["route"] == "Subcutaneous"]
+        im_ree = ratio_ee_pool[ratio_ee_pool["route"] == "Intramuscular"]
+
+        render_chart_header(
+            f"图 2C：SC (菱形, n={len(sc_ree)}) 与 IM (圆形, n={len(im_ree)}) 在 PEG% × IL% 下的包封率 (颜色) 与粒径 (点大小)",
+            "data/raw/LNP_ATLAS.csv → df_atlas_sc_im 子集 ratio_ee_pool (对应下方表 2.1)",
+        )
+
+        fig_2c = go.Figure()
+        fig_2c.add_trace(
+            go.Scatter(
+                x=im_ree["peg_mol_pct"],
+                y=im_ree["il_mol_pct"],
+                mode="markers",
+                name=f"IM 肌肉注射 (圆形, n={len(im_ree)})",
+                marker=dict(
+                    size=np.clip(im_ree["size_nm_obs"] / 9.0, 7.5, 16.0),
+                    symbol="circle",
+                    color=im_ree["ee_pct_obs"],
+                    colorscale="RdYlGn",
+                    cmin=20,
+                    cmax=98,
+                    opacity=0.86,
+                    line=dict(width=1.0, color="#0f172a"),
+                    colorbar=dict(
+                        title=dict(text="EE (%)", font=dict(size=11)),
+                        thickness=13,
+                        len=0.78,
+                        x=1.02,
+                        y=0.52,
+                    ),
+                ),
                 hovertext=(
-                    "<b>该网格合并实验总数: n = " + agg_tern["n_records"].astype(str) + " 条</b>"
-                    + " (LNPDB: " + agg_tern["n_lnpdb"].astype(str) + " | ATLAS: " + agg_tern["n_atlas"].astype(str) + ")"
-                    + "<br>代表四组分摩尔比: <b>" + agg_tern["top_ratio"] + "</b>"
-                    + "<br>网格四组分均值: IL=" + agg_tern["il_mean"].round(1).astype(str)
-                    + "% | HL=" + agg_tern["hl_mean"].round(1).astype(str)
-                    + "% | Chol=" + agg_tern["chol_mean"].round(1).astype(str)
-                    + "% | <b>PEG=" + agg_tern["peg_mean"].round(2).astype(str) + "%</b>"
+                    "<b>IM: " + im_ree["record_id"] + "</b>"
+                    + "<br>摩尔比 (IL:HL:Chol:PEG): " + im_ree["molar_ratio_str"]
+                    + "<br>四组分: " + im_ree["ionizable_lipid"].astype(str) + " / " + im_ree["helper_lipid"].astype(str) + " / Chol / " + im_ree["peg_lipid"].astype(str)
+                    + "<br><b>粒径 Size = " + im_ree["size_nm_obs"].round(1).astype(str) + " nm | 包封率 EE = " + im_ree["ee_pct_obs"].round(1).astype(str) + "% | PDI = " + im_ree["pdi_obs"].astype(str) + "</b>"
+                ),
+                hoverinfo="text",
+            )
+        )
+        fig_2c.add_trace(
+            go.Scatter(
+                x=sc_ree["peg_mol_pct"],
+                y=sc_ree["il_mol_pct"],
+                mode="markers",
+                name=f"SC 皮下注射 (白边菱形, n={len(sc_ree)})",
+                marker=dict(
+                    size=14,
+                    symbol="diamond",
+                    color=sc_ree["ee_pct_obs"],
+                    colorscale="RdYlGn",
+                    cmin=20,
+                    cmax=98,
+                    opacity=0.98,
+                    line=dict(width=2.2, color="#ffffff"),
+                ),
+                hovertext=(
+                    "<b>SC: " + sc_ree["record_id"] + "</b>"
+                    + "<br>摩尔比 (IL:HL:Chol:PEG): " + sc_ree["molar_ratio_str"]
+                    + "<br>四组分: " + sc_ree["ionizable_lipid"].astype(str) + " / " + sc_ree["helper_lipid"].astype(str) + " / Chol / " + sc_ree["peg_lipid"].astype(str)
+                    + "<br><b>粒径 Size = " + sc_ree["size_nm_obs"].round(1).astype(str) + " nm | 包封率 EE = " + sc_ree["ee_pct_obs"].round(1).astype(str) + "% | PDI = " + sc_ree["pdi_obs"].astype(str) + "</b>"
                 ),
                 hoverinfo="text",
             )
         )
 
-        ref_s3 = ref_point["il"] + ref_point["hl"] + ref_point["chol"]
-        fig_tern.add_trace(
-            go.Scatterternary(
-                a=[ref_point["il"] / ref_s3 * 100.0],
-                b=[ref_point["hl"] / ref_s3 * 100.0],
-                c=[ref_point["chol"] / ref_s3 * 100.0],
-                mode="markers",
-                name=f"对照基准: {ref_point['name']}",
-                marker=dict(size=16, color="#ef4444", symbol="star", line=dict(width=2, color="#ffffff")),
-            )
+        fig_2c.update_layout(
+            xaxis_title="第 4 组分 PEG-脂质摩尔比 (mol%)",
+            yaxis_title="第 1 组分可电离脂质 IL 摩尔比 (mol%)",
         )
-        fig_tern.update_layout(
-            title="四组分三元网格聚合密度图 (94 个 5% 网格气泡汇总 15,513 条记录；颜色=第4组分 PEG%)",
-            ternary=dict(
-                sum=100,
-                bgcolor="#0f172a",
-                aaxis=dict(title="可电离脂质 IL (三元归一化%)", min=10, color="#f8fafc", gridcolor="#334155", tickfont=dict(size=11)),
-                baxis=dict(title="辅助脂质 HL (三元归一化%)", min=0, color="#f8fafc", gridcolor="#334155", tickfont=dict(size=11)),
-                caxis=dict(title="胆固醇 Chol (三元归一化%)", min=10, color="#f8fafc", gridcolor="#334155", tickfont=dict(size=11)),
-            ),
-        )
-        apply_dark_layout(fig_tern, height=540)
-        fig_tern.update_layout(margin=dict(l=65, r=85, t=95, b=55))
-        show_plotly_chart(fig_tern)
-        render_interpretation(
-            "<b>【图表作用】</b>将全库 15,513 条实测记录按 <code>5%</code> 三元网格合并为 <b>94 个聚合气泡</b>（大幅提速并消除单点杂乱），同时用<b>气泡面积表示实验样本量 <code>n</code></b>、用<b>气泡颜色编码第 4 组分 <code>PEG 摩尔比 (mol%)</code></b>。<br>"
-            f"<b>【客观读图方式】</b>绿色六边形 <b>P25–P75 核心区</b>内部包含 <b>{in_p25_75_cnt:,} 条记录（占 59.4%）</b>，灰色五边形 <b>P5–P95 区间</b>内部包含 <b>{in_p5_95_cnt:,} 条记录（占 88.1%）</b>；颜色越偏黄绿代表该区域配方的第 4 组分 PEG 比例越高（<code>≥2.5%</code>），越偏蓝紫代表 PEG 比例越低（<code>1.0%–1.5%</code>）。<br>"
-            "<b>【辅助皮下 (SC) 配方选型用法】</b>鼠标悬停在任意气泡上即可同时读取该区域的<b>四组分均值（IL / HL / Chol / PEG）</b>、最高频代表配比与重叠样本数 <code>n</code>。"
-        )
+        if focus_core_range:
+            fig_2c.update_xaxes(range=[0.0, 10.5])
+        fig_2c.update_yaxes(range=[12, 74])
+        apply_dark_layout(fig_2c, height=490, bottom_margin=115, top_margin=20, right_margin=75)
+        st.plotly_chart(fig_2c, use_container_width=True, theme=None)
 
-    with col_t1_right:
-        # Dual-panel shared-Y chart:
-        # Left panel = Sample count & dataset percentage share (bar length = sample share %)
-        # Right panel = 4-component molar composition (IL + HL + Chol + PEG = 100 mol%)
-        top10_df = top_ratios_vc.copy()
-        parts = top10_df["四组分摩尔比 (IL : HL : Chol : PEG)"].str.split(" : ", expand=True).astype(float)
-        top10_df["IL"] = parts[0]
-        top10_df["HL"] = parts[1]
-        top10_df["Chol"] = parts[2]
-        top10_df["PEG"] = parts[3]
-        top10_df["y_label"] = top10_df["四组分摩尔比 (IL : HL : Chol : PEG)"]
-        top10_rev = top10_df.iloc[::-1]
+    # --------------------------------------------------------------------------
+    # Fig 2D: 1x2 Subplots showing PEG mol% vs EE (%) and PEG mol% vs Size (nm)
+    # --------------------------------------------------------------------------
+    render_chart_header(
+        "图 2D：第 4 组分 PEG 摩尔比与实测包封率 EE (%)、粒径 Size (nm) 的对应关系 (SC vs IM)",
+        "data/raw/LNP_ATLAS.csv → df_atlas_sc_im 及 #756–#762 (50:10:38.5) 与 #772–#776 (35:16:46.5) 梯度序列 (对应下方表 2.1)",
+    )
+    fig_2d = make_subplots(
+        rows=1,
+        cols=2,
+        subplot_titles=(
+            "PEG (mol%) vs 实测包封率 EE (%)",
+            "PEG (mol%) vs 实测粒径 Size (nm)",
+        ),
+        horizontal_spacing=0.08,
+    )
+    sc_d = df_atlas_sc_im[df_atlas_sc_im["route"] == "Subcutaneous"].copy()
+    im_d = df_atlas_sc_im[df_atlas_sc_im["route"] == "Intramuscular"].copy()
+    im_50_d = df_atlas[df_atlas["lnp_id_num"].isin([756, 757, 758, 759, 760, 761, 762])].sort_values("peg_mol_pct")
+    im_35_d = df_atlas[df_atlas["lnp_id_num"].isin([772, 773, 775, 776])].sort_values("peg_mol_pct")
 
-        fig_top_r = make_subplots(
-            rows=1,
-            cols=2,
-            shared_yaxes=True,
-            column_widths=[0.44, 0.56],
-            horizontal_spacing=0.05,
-            subplot_titles=("样本数量与占全库比例 (%)", "四组分摩尔百分比构成 (100 mol%)"),
-        )
-
-        # Panel 1: Sample count & percentage share bar
-        fig_top_r.add_trace(
-            go.Bar(
-                y=top10_rev["y_label"],
-                x=top10_rev["占公开库比例 (%)"],
-                name="占全库样本比例 (%)",
-                orientation="h",
-                marker_color="#2dd4bf",
-                text=top10_rev["公开库真实记录数 (n)"].astype(str) + " (" + top10_rev["占公开库比例 (%)"].round(1).astype(str) + "%)",
-                textposition="outside",
-                cliponaxis=False,
-                textfont=dict(color="#e2e8f0", size=10.5),
-                showlegend=False,
-                hovertemplate="<b>配比: %{y}</b><br>实测记录数: %{text}<extra></extra>",
-            ),
-            row=1,
-            col=1,
-        )
-
-        # Panel 2: 4-component 100% stacked bar
-        for comp_col, comp_name, comp_color in [
-            ("IL", "可电离脂质 IL", "#38bdf8"),
-            ("HL", "辅助脂质 HL", "#10b981"),
-            ("Chol", "胆固醇 Chol", "#f59e0b"),
-            ("PEG", "PEG脂质 PEG", "#ec4899"),
-        ]:
-            fig_top_r.add_trace(
-                go.Bar(
-                    y=top10_rev["y_label"],
-                    x=top10_rev[comp_col],
-                    name=comp_name,
-                    orientation="h",
-                    marker_color=comp_color,
-                    text=np.where(top10_rev[comp_col] >= 8.0, top10_rev[comp_col].round(0).astype(int).astype(str) + "%", ""),
-                    textposition="inside",
-                    insidetextanchor="middle",
-                    textfont=dict(color="#0f172a" if comp_col != "PEG" else "#ffffff", size=10),
-                    hovertemplate=f"<b>配比: %{{y}}</b><br>{comp_name}: %{{x:.1f}} mol%<extra></extra>",
-                ),
-                row=1,
-                col=2,
-            )
-
-        fig_top_r.update_layout(
-            barmode="stack",
-            title="Top 10 高频实测处方：左看样本数量占比 (n / %)，右看四组分摩尔比构成 (合计占全库 78.1%)",
-        )
-        fig_top_r.update_xaxes(title_text="占全库总样本比例 (%)", range=[0, 56], row=1, col=1)
-        fig_top_r.update_xaxes(title_text="四组分构成 (IL+HL+Chol+PEG = 100%)", range=[0, 102], row=1, col=2)
-        fig_top_r.update_annotations(font=dict(color="#e2e8f0", size=12))
-        apply_dark_layout(fig_top_r, height=540, show_legend=True)
-        fig_top_r.update_layout(margin=dict(l=145, r=20, t=95, b=45))
-        show_plotly_chart(fig_top_r)
-        render_interpretation(
-            "<b>【图表作用】</b>采用左右联动双子图（共享纵轴 Top 10 处方）：<b>左半图柱长展示每组处方的真实样本数量 <code>n</code> 与占全库比例（%）</b>，<b>右半图四色堆叠条展示该处方的四组分摩尔百分比构成（<code>IL + HL + Chol + PEG = 100%</code>）</b>。<br>"
-            "<b>【客观读图方式】</b>从左半图可直接看出样本量高度集中在前三组配比：<code>35.0 : 16.0 : 46.5 : 2.5</code>（<b>5,827 条，占 37.6%</b>）、<code>50.0 : 10.0 : 38.5 : 1.5</code>（<b>2,785 条，占 18.0%</b>）、<code>50.0 : 38.0 : 10.0 : 2.0</code>（<b>1,494 条，占 9.6%</b>）；对应视线向右平移至右半图，即可读取该行配比的 <b>IL（蓝）</b>、<b>HL（绿）</b>、<b>Chol（琥珀色）</b>与 <b>PEG（品红）</b> 各自占比。<br>"
-            "<b>【辅助皮下 (SC) 配方选型用法】</b>同时兼顾“公开库验证样本量（左半图柱长）”与“四组分化学配比结构（右半图四色比例）”，优先选择样本基数最大的前两组配比作为湿实验基准对照。"
-        )
-
-    st.dataframe(df_quantiles, use_container_width=True, hide_index=True)
-    render_interpretation(
-        "<b>【表格作用】</b>列出全部非空实测变量（四组分摩尔比、实测粒径、实测 PDI、实测包封率）的样本数 <code>n</code>、最小值、5%/25%/50%(中位数)/75%/95% 分位数、均值与最大值。<br>"
-        "<b>【辅助皮下 (SC) 配方选型用法】</b>用于查阅各组分与理化指标的基准分位值：例如 <code>PEG (mol%)</code> 的 P25–P75 为 <code>1.50%–2.50%</code>，实测粒径 P25 为 <code>80.92 nm</code>、中位数为 <code>111.00 nm</code>，实测包封率中位数为 <code>83.06%</code>（P75 为 <code>90.00%</code>）。"
+    fig_2d.add_trace(
+        go.Scatter(
+            x=im_d["peg_mol_pct"],
+            y=im_d["ee_pct_obs"],
+            mode="markers",
+            name="IM 其他实测配方",
+            legendgroup="im_other",
+            marker=dict(size=8, color="#38bdf8", symbol="circle", opacity=0.65),
+            hovertext="IM " + im_d["record_id"] + " | " + im_d["molar_ratio_str"] + " | Size=" + im_d["size_nm_obs"].astype(str) + "nm | EE=" + im_d["ee_pct_obs"].astype(str) + "%",
+            hoverinfo="text",
+        ),
+        row=1,
+        col=1,
+    )
+    fig_2d.add_trace(
+        go.Scatter(
+            x=im_50_d["peg_mol_pct"],
+            y=im_50_d["ee_pct_obs"],
+            mode="lines+markers",
+            name="IM 50:10:38.5 单变量增 PEG (#756→#762)",
+            legendgroup="im_50",
+            line=dict(color="#f43f5e", width=2.2, dash="dot"),
+            marker=dict(size=9, color="#f43f5e", symbol="triangle-down"),
+            hovertext="IM #" + im_50_d["lnp_id_num"].astype(str) + " | " + im_50_d["molar_ratio_str"] + " | Size=" + im_50_d["size_nm_obs"].astype(str) + "nm | EE=" + im_50_d["ee_pct_obs"].astype(str) + "%",
+            hoverinfo="text",
+        ),
+        row=1,
+        col=1,
+    )
+    fig_2d.add_trace(
+        go.Scatter(
+            x=im_35_d["peg_mol_pct"],
+            y=im_35_d["ee_pct_obs"],
+            mode="lines+markers",
+            name="IM 35:16:46.5 高Chol增 PEG (#772→#776)",
+            legendgroup="im_35",
+            line=dict(color="#f59e0b", width=2.2),
+            marker=dict(size=10, color="#f59e0b", symbol="square"),
+            hovertext="IM #" + im_35_d["lnp_id_num"].astype(str) + " | " + im_35_d["molar_ratio_str"] + " | Size=" + im_35_d["size_nm_obs"].astype(str) + "nm | EE=" + im_35_d["ee_pct_obs"].astype(str) + "%",
+            hoverinfo="text",
+        ),
+        row=1,
+        col=1,
+    )
+    fig_2d.add_trace(
+        go.Scatter(
+            x=sc_d["peg_mol_pct"],
+            y=sc_d["ee_pct_obs"],
+            mode="markers",
+            name="SC 皮下实测配方 (n=21)",
+            legendgroup="sc_all",
+            marker=dict(size=12, color="#10b981", symbol="diamond", line=dict(width=1.5, color="#ffffff")),
+            hovertext="SC " + sc_d["record_id"] + " | " + sc_d["molar_ratio_str"] + " | Size=" + sc_d["size_nm_obs"].astype(str) + "nm | EE=" + sc_d["ee_pct_obs"].astype(str) + "%",
+            hoverinfo="text",
+        ),
+        row=1,
+        col=1,
     )
 
-    col_t1_b1, col_t1_b2 = st.columns(2)
-    with col_t1_b1:
-        atlas_size_df = df_atlas.dropna(subset=["size_nm_obs"]).copy()
-        fig_route_box = px.box(
-            atlas_size_df,
-            x="route",
-            y="size_nm_obs",
-            color="route",
-            points="all",
-            hover_data=["record_id", "ionizable_lipid", "peg_lipid", "molar_ratio_str", "publication_id"],
-            title="LNP_ATLAS 各给药途径的实测粒径分布 (n = 925)",
-            labels={"route": "给药途径 (Route)", "size_nm_obs": "实测粒径 Size (nm)"},
-        )
-        fig_route_box.add_hline(
-            y=100.0,
-            line_dash="dash",
-            line_color="#10b981",
-            annotation_text="100 nm 粒径参考线",
-            annotation_font_color="#34d399",
-        )
-        apply_dark_layout(fig_route_box, height=380, show_legend=False)
-        show_plotly_chart(fig_route_box)
-        st.dataframe(df_route_stats, use_container_width=True, hide_index=True)
-        render_interpretation(
-            "<b>【图表作用】</b>按文献实验给药途径分组，展示 <code>LNP_ATLAS</code> 中 925 条非空实测粒径的箱线分布及分组统计表。<br>"
-            "<b>【客观读图方式】</b>箱体中线为中位数，上下沿为 P25 与 P75；表格给出各途径样本数及 <code>&lt;100 nm</code> 占比：<code>Subcutaneous</code>（n=21）粒径中位数为 <code>90.1 nm</code>（P25–P75 为 <code>80.0–95.9 nm</code>，85.7% 样本 &lt;100 nm），<code>Intramuscular</code>（n=107）中位数为 <code>115.6 nm</code>，<code>Intravenous</code>（n=332）中位数为 <code>130.1 nm</code>。<br>"
-            "<b>【辅助皮下 (SC) 配方选型用法】</b>参考已发表皮下注射文献的实测粒径四分位区间（<code>80.0–95.9 nm</code>），将待测皮下配方的微流控合成目标粒径设定在 <code>≤ 95–100 nm</code> 范围内。"
-        )
+    fig_2d.add_trace(
+        go.Scatter(
+            x=im_d["peg_mol_pct"],
+            y=im_d["size_nm_obs"],
+            mode="markers",
+            name="IM 其他实测配方",
+            legendgroup="im_other",
+            showlegend=False,
+            marker=dict(size=8, color="#38bdf8", symbol="circle", opacity=0.65),
+            hovertext="IM " + im_d["record_id"] + " | " + im_d["molar_ratio_str"] + " | Size=" + im_d["size_nm_obs"].astype(str) + "nm | EE=" + im_d["ee_pct_obs"].astype(str) + "%",
+            hoverinfo="text",
+        ),
+        row=1,
+        col=2,
+    )
+    fig_2d.add_trace(
+        go.Scatter(
+            x=im_50_d["peg_mol_pct"],
+            y=im_50_d["size_nm_obs"],
+            mode="lines+markers",
+            name="IM 50:10:38.5 单变量增 PEG",
+            legendgroup="im_50",
+            showlegend=False,
+            line=dict(color="#f43f5e", width=2.2, dash="dot"),
+            marker=dict(size=9, color="#f43f5e", symbol="triangle-down"),
+            hovertext="IM #" + im_50_d["lnp_id_num"].astype(str) + " | " + im_50_d["molar_ratio_str"] + " | Size=" + im_50_d["size_nm_obs"].astype(str) + "nm | EE=" + im_50_d["ee_pct_obs"].astype(str) + "%",
+            hoverinfo="text",
+        ),
+        row=1,
+        col=2,
+    )
+    fig_2d.add_trace(
+        go.Scatter(
+            x=im_35_d["peg_mol_pct"],
+            y=im_35_d["size_nm_obs"],
+            mode="lines+markers",
+            name="IM 35:16:46.5 高Chol增 PEG",
+            legendgroup="im_35",
+            showlegend=False,
+            line=dict(color="#f59e0b", width=2.2),
+            marker=dict(size=10, color="#f59e0b", symbol="square"),
+            hovertext="IM #" + im_35_d["lnp_id_num"].astype(str) + " | " + im_35_d["molar_ratio_str"] + " | Size=" + im_35_d["size_nm_obs"].astype(str) + "nm | EE=" + im_35_d["ee_pct_obs"].astype(str) + "%",
+            hoverinfo="text",
+        ),
+        row=1,
+        col=2,
+    )
+    fig_2d.add_trace(
+        go.Scatter(
+            x=sc_d["peg_mol_pct"],
+            y=sc_d["size_nm_obs"],
+            mode="markers",
+            name="SC 皮下实测配方",
+            legendgroup="sc_all",
+            showlegend=False,
+            marker=dict(size=12, color="#10b981", symbol="diamond", line=dict(width=1.5, color="#ffffff")),
+            hovertext="SC " + sc_d["record_id"] + " | " + sc_d["molar_ratio_str"] + " | Size=" + sc_d["size_nm_obs"].astype(str) + "nm | EE=" + sc_d["ee_pct_obs"].astype(str) + "%",
+            hoverinfo="text",
+        ),
+        row=1,
+        col=2,
+    )
+    fig_2d.add_hline(y=min_ee_cut, line_dash="dash", line_color="#38bdf8", row=1, col=1)
+    fig_2d.add_hline(y=max_size_cut, line_dash="dash", line_color="#10b981", row=1, col=2)
+    fig_2d.update_xaxes(title_text="第 4 组分 PEG 摩尔比 (mol%)", row=1, col=1)
+    fig_2d.update_xaxes(title_text="第 4 组分 PEG 摩尔比 (mol%)", row=1, col=2)
+    fig_2d.update_yaxes(title_text="实测包封率 EE (%)", range=[4, 105], row=1, col=1)
+    fig_2d.update_yaxes(title_text="实测粒径 Size (nm)", range=[40, 200], row=1, col=2)
+    apply_dark_layout(fig_2d, height=430, bottom_margin=110, top_margin=42, legend_y=-0.22)
+    st.plotly_chart(fig_2d, use_container_width=True, theme=None)
 
-    with col_t1_b2:
-        fig_mix_box = px.box(
-            atlas_size_df,
-            x="mixing_method_label",
-            y="size_nm_obs",
-            color="mixing_method_label",
-            points="all",
-            hover_data=["record_id", "ionizable_lipid", "peg_lipid", "molar_ratio_str", "publication_id"],
-            color_discrete_map={
-                "微流控混合 (Microfluidic)": "#10b981",
-                "手工/移液/薄膜法 (Manual/Batch)": "#f43f5e",
-                "未明确标注 (Not Specified)": "#64748b",
+    render_data_note(
+        "<b>图 2A–2D 理化与配比实测对比摘要（Gate 7 微环境上下文核查）：</b><br>"
+        "• <b>粒径 Size (nm) 与包封率 EE (%)</b>：<code>SC (n=21)</code> 粒径中位数 <code>90.1 nm [70.0–183.3 nm]</code>（<code>≤100 nm</code> 达标率 <code>85.7%</code>），EE 中位数 <code>67.6% [45.5%–92.0%] (n=17)</code>，PDI 中位数 <code>0.176 (n=13)</code>；"
+        "<code>IM (n=107)</code> 粒径中位数 <code>115.6 nm [50.0–259.6 nm]</code>（<code>≤100 nm</code> 达标率 <code>35.5%</code>），EE 中位数 <code>69.0% [10.0%–98.9%] (n=71)</code>，PDI 中位数 <code>0.140 (n=102)</code>；<code>IV 对照 (n=192)</code> 粒径中位数 <code>135.2 nm</code>。<br>"
+        "• <b>Zeta 电位 (mV) 测试微环境审计说明</b>：<code>SC</code> 组在 <code>LNP_ATLAS</code> 中有实测 Zeta 值的 <code>9 条记录 (#949–#957: +4.36 ~ +8.37 mV, 中位数 +7.10 mV)</code> 100% 来自环状脂质肿瘤疫苗研究 (<code>Miao et al. 2019</code>，酸性缓冲液混合后仅于 <code>1× PBS 短时透析 1 h (4°C)</code>，配合 <code>2.75 mol% C14-PEG2000</code> 保留微弱正电荷以激活局部 STING 通路)；常规生理 <code>pH 7.4 PBS 充分透析</code> 体系 <code>SC-1 (ALC-0315 46.3:9.4:42.7:1.60, n=9)</code> 在原文未填 Zeta 值（同配比 <code>#856</code> 实测为 <code>-6.50 mV</code>，<code>SM-102 #854 = -6.80 mV</code>，<code>MC3 #858 = -7.00 mV</code>；<code>IM</code> 组 25 条实测 Zeta 中位数为 <code>-2.53 mV [-14.0 ~ +12.3 mV]</code>）。"
+    )
+
+    t2_sub1, t2_sub2, t2_sub3 = st.tabs([
+        f"表 2.1: 图2A–2D 理化明细表 (n={len(df_atlas_sc_im)})",
+        "表 2.2: 按配比聚合统计表",
+        "表 2.3: 图2 各子图数据源清单",
+    ])
+    with t2_sub1:
+        render_table_header(
+            f"表 2.1：图 2A–2D 处理后完整理化明细审计表 (共 {len(df_atlas_sc_im)} 条：SC 21 条 + IM 108 条)",
+            "原始数据集文件 data/raw/LNP_ATLAS.csv → 处理后表 df_atlas_sc_im (包含 Size / EE / PDI / Zeta / 缓冲液与透析条件)",
+        )
+        t2_audit = df_atlas_sc_im.copy()
+        t2_audit["原始数据集文件"] = "data/raw/LNP_ATLAS.csv"
+        t2_audit["处理后表名"] = "df_atlas_sc_im"
+
+        def map_tab2_charts(r_row: pd.Series) -> str:
+            c_list = []
+            a_sub = []
+            if pd.notna(r_row["size_nm_obs"]):
+                a_sub.append("Size")
+            if pd.notna(r_row["ee_pct_obs"]):
+                a_sub.append("EE")
+            if pd.notna(r_row["pdi_obs"]):
+                a_sub.append("PDI")
+            if pd.notna(r_row["zeta_mv_obs"]):
+                a_sub.append("Zeta")
+            if a_sub:
+                c_list.append(f"图2A({','.join(a_sub)})")
+            if pd.notna(r_row["size_nm_obs"]) and pd.notna(r_row["ee_pct_obs"]):
+                c_list.append("图2B, 图2C")
+            if pd.notna(r_row["size_nm_obs"]) or pd.notna(r_row["ee_pct_obs"]):
+                c_list.append("图2D")
+            return ", ".join(c_list) if c_list else "仅配比"
+
+        t2_audit["对应图表"] = t2_audit.apply(map_tab2_charts, axis=1)
+        t2_audit_disp = t2_audit[
+            [
+                "原始数据集文件",
+                "处理后表名",
+                "对应图表",
+                "record_id",
+                "route",
+                "ionizable_lipid",
+                "helper_lipid",
+                "sterol_lipid",
+                "peg_lipid",
+                "molar_ratio_str",
+                "size_nm_obs",
+                "ee_pct_obs",
+                "pdi_obs",
+                "zeta_mv_obs",
+                "mixing_method_label",
+                "dialysis_buffer_label",
+                "synthesis_info",
+                "publication_id",
+            ]
+        ].rename(columns={
+            "原始数据集文件": "数据源文件",
+            "record_id": "记录编号",
+            "route": "途径",
+            "ionizable_lipid": "IL名称",
+            "helper_lipid": "HL名称",
+            "sterol_lipid": "Chol名称",
+            "peg_lipid": "PEG名称",
+            "molar_ratio_str": "摩尔比(IL:HL:Chol:PEG)",
+            "size_nm_obs": "Size(nm)",
+            "ee_pct_obs": "EE(%)",
+            "pdi_obs": "PDI",
+            "zeta_mv_obs": "Zeta(mV)",
+            "mixing_method_label": "混匀工艺",
+            "dialysis_buffer_label": "透析/缓冲体系(Gate7)",
+            "synthesis_info": "制备缓冲液与透析条件(synthesis_info)",
+            "publication_id": "文献DOI",
+        })
+        st.dataframe(t2_audit_disp, use_container_width=True, hide_index=True)
+        st.download_button(
+            label=f"📥 导出表 2.1 理化完整明细审计表 ({len(t2_audit_disp)} 条, CSV)",
+            data=t2_audit_disp.to_csv(index=False).encode("utf-8-sig"),
+            file_name="tab2_fig2abcd_physicochemical_audit.csv",
+            mime="text/csv",
+        )
+    with t2_sub2:
+        render_table_header(
+            "表 2.2：图 2A–2D 按配方配比聚合的 Size / EE / PDI / Zeta 统计审计表",
+            "由 data/raw/LNP_ATLAS.csv → df_atlas_sc_im 按 (途径, 摩尔比, 四组分名称) 聚合生成",
+        )
+        phys_ref = (
+            df_atlas_sc_im.groupby(["route", "molar_ratio_str", "ionizable_lipid", "helper_lipid", "peg_lipid"], as_index=False)
+            .agg(
+                样本数=("record_id", "count"),
+                Size中位数_nm=("size_nm_obs", lambda s: round(float(s.median()), 1) if s.notna().any() else np.nan),
+                Size范围_nm=("size_nm_obs", lambda s: f"{s.min():.1f}–{s.max():.1f}" if s.notna().any() else "—"),
+                EE中位数_pct=("ee_pct_obs", lambda s: round(float(s.median()), 1) if s.notna().any() else np.nan),
+                EE范围_pct=("ee_pct_obs", lambda s: f"{s.min():.1f}–{s.max():.1f}" if s.notna().any() else "—"),
+                PDI中位数=("pdi_obs", lambda s: round(float(s.median()), 3) if s.notna().any() else np.nan),
+                Zeta中位数_mV=("zeta_mv_obs", lambda s: round(float(s.median()), 2) if s.notna().any() else np.nan),
+                Zeta实测数=("zeta_mv_obs", lambda s: int(s.notna().sum())),
+                文献DOI=("publication_id", "first"),
+            )
+            .sort_values(["route", "样本数"], ascending=[False, False])
+        )
+        phys_ref.insert(0, "数据源文件与表名", "LNP_ATLAS.csv → df_atlas_sc_im")
+        st.dataframe(phys_ref, use_container_width=True, hide_index=True)
+    with t2_sub3:
+        render_table_header(
+            "表 2.3：图 2A–2D 各子图数据源与筛选规则对照清单",
+            "明确列出模块 2 每个子图绑定的原始 CSV、内存表变量名与非空样本数",
+        )
+        tab2_map_df = pd.DataFrame([
+            {
+                "图表编号": "图 2A (1×4 箱线+散点子图)",
+                "原始文件": "data/raw/LNP_ATLAS.csv",
+                "处理后表名": "df_atlas_sc_im",
+                "筛选条件": "四组分均 > 0、无第5组分、载荷=mRNA、In Vivo、途径 ∈ {SC, IM} 且对应理化列非空",
+                "样本数明细": "Size: 128条 (SC 21 + IM 107) ｜ EE: 88条 (SC 17 + IM 71) ｜ PDI: 115条 (SC 13 + IM 102) ｜ Zeta: 34条 (SC 9 + IM 25)",
             },
-            title="LNP_ATLAS 混匀工艺对实测粒径的影响 (n = 925)",
-            labels={"mixing_method_label": "混匀工艺类别", "size_nm_obs": "实测粒径 Size (nm)"},
-        )
-        fig_mix_box.add_hline(y=100.0, line_dash="dash", line_color="#38bdf8")
-        apply_dark_layout(fig_mix_box, height=380, show_legend=False)
-        show_plotly_chart(fig_mix_box)
-        st.dataframe(df_mixing_stats, use_container_width=True, hide_index=True)
-        render_interpretation(
-            "<b>【图表作用】</b>对比 <code>LNP_ATLAS</code> 中不同混匀工艺类别下的实测粒径、实测 PDI 与实测包封率分布。<br>"
-            "<b>【客观读图方式】</b>微流控混合组（n=465）实测粒径中位数为 <code>87.4 nm</code>（P25–P75 为 <code>71.6–116.5 nm</code>，66.2% 样本 &lt;100 nm，包封率中位数 <code>87.1%</code>）；手工/移液/薄膜法组（n=122）实测粒径中位数为 <code>153.2 nm</code>（仅 19.7% 样本 &lt;100 nm，包封率中位数 <code>74.4%</code>）。<br>"
-            "<b>【辅助皮下 (SC) 配方选型用法】</b>若目标是获得符合皮下分布区间（<code>80–95 nm</code>）的颗粒，在制备工艺上应采用微流控混合而非手工移液混合。"
-        )
+            {
+                "图表编号": "图 2B (Size vs EE 散点图)",
+                "原始文件": "data/raw/LNP_ATLAS.csv",
+                "处理后表名": "plot_pool (df_atlas_sc_im 子集)",
+                "筛选条件": "df_atlas_sc_im 中 size_nm_obs 与 ee_pct_obs 同时非空",
+                "样本数明细": f"共 {len(plot_pool)} 条 (SC {(plot_pool['route']=='Subcutaneous').sum()} 条 + IM {(plot_pool['route']=='Intramuscular').sum()} 条；双达标区 ≤100nm & EE≥80% 共 24 条)",
+            },
+            {
+                "图表编号": "图 2C (PEG% × IL% 颜色映射 EE%)",
+                "原始文件": "data/raw/LNP_ATLAS.csv",
+                "处理后表名": "ratio_ee_pool (df_atlas_sc_im 子集)",
+                "筛选条件": "peg_mol_pct, il_mol_pct, size_nm_obs, ee_pct_obs 同时非空 (主分布区 PEG ≤ 10.5%)",
+                "样本数明细": f"共 {len(ratio_ee_pool)} 条 (SC {len(sc_ree)} 条 + IM {len(im_ree)} 条)",
+            },
+            {
+                "图表编号": "图 2D (PEG% vs EE% & Size 双联图)",
+                "原始文件": "data/raw/LNP_ATLAS.csv",
+                "处理后表名": "df_atlas_sc_im + #756–#762 + #772–#776",
+                "筛选条件": "df_atlas_sc_im 全部实测点，连线标注 DOI:10.1016/j.ijpharm.2023.123050 两组 PEG 梯度",
+                "样本数明细": "左图 EE 88 条 (SC 17 + IM 71)，右图 Size 128 条 (SC 21 + IM 107)",
+            },
+        ])
+        st.dataframe(tab2_map_df, use_container_width=True, hide_index=True)
 
 # ==============================================================================
-# TAB 2: CONTROLLED EXPERIMENTAL COMPARISONS IN THE DATASETS
-# ==============================================================================
-with tab2:
-    # Top row: Large-sample dataset-wide comparisons across LNP_ATLAS (n=925) and LNPDB (n=96 systematic PEG sweep)
-    col_t2_lg1, col_t2_lg2 = st.columns(2)
-    with col_t2_lg1:
-        top_pegs = ["C14-PEG2000", "DMG-PEG2000", "PEG-c-DMA", "DSPE-PEG2000", "DMPE-PEG2000", "ALC-0159"]
-        atlas_peg_df = df_atlas[df_atlas["peg_lipid"].isin(top_pegs) & df_atlas["size_nm_obs"].notna()].copy()
-        fig_peg_box = px.box(
-            atlas_peg_df,
-            x="peg_lipid",
-            y="size_nm_obs",
-            color="peg_lipid",
-            points="outliers",
-            category_orders={"peg_lipid": top_pegs},
-            title=f"LNP_ATLAS 全库大样本对比：6 种主流 PEG 脂质实测粒径分布 (n = {len(atlas_peg_df)})",
-            labels={"peg_lipid": "PEG 脂质种类 (全库跨文献实测)", "size_nm_obs": "实测粒径 Size (nm)"},
-        )
-        fig_peg_box.add_hline(y=100.0, line_dash="dash", line_color="#10b981", annotation_text="100 nm 参考线", annotation_font_color="#34d399")
-        apply_dark_layout(fig_peg_box, height=390, show_legend=False)
-        show_plotly_chart(fig_peg_box)
-        render_interpretation(
-            f"<b>【图表作用】</b>汇总 <code>LNP_ATLAS</code> 全库 <b>{len(atlas_peg_df)} 条</b>非空实测记录，展示不同 PEG 脂质在大样本跨文献下的粒径分布（非单篇小样本）。<br>"
-            "<b>【客观读图方式】</b><code>C14-PEG2000</code>（n=307，中位数 114.6 nm）、<code>DMG-PEG2000</code>（n=243，中位数 111.2 nm，包封率中位数 88.0%）、<code>PEG-c-DMA</code>（n=52，中位数 51.6 nm）、<code>DSPE-PEG2000</code>（n=22，中位数 59.0 nm）、<code>DMPE-PEG2000</code>（n=19，中位数 87.5 nm，包封率中位数 91.5%）。<br>"
-            "<b>【辅助皮下 (SC) 配方选型用法】</b>结合大样本分布与下方单变量受控实验共同判断：<code>DMG-PEG2000</code> 与 <code>DMPE-PEG2000</code> 兼具大样本验证基数与高包封率。"
-        )
-
-    with col_t2_lg2:
-        sweep_96 = df_lnpdb_peg_sweeps[df_lnpdb_peg_sweeps["Publication_PMID"] == 39875076.0].copy()
-        sweep_96["peg_label"] = sweep_96["peg_bin"].astype(str) + "%"
-        order_peg = ["0.5%", "1.0%", "1.6%", "3.0%", "5.0%", "10.0%"]
-        fig_sweep96 = px.box(
-            sweep_96,
-            x="peg_label",
-            y="Experiment_value",
-            color="peg_label",
-            points="all",
-            category_orders={"peg_label": order_peg},
-            hover_data=["LNP_ID", "IL_name", "HL_name", "il_mol_pct", "hl_mol_pct", "chol_mol_pct"],
-            title="LNPDB 系统性 6 梯度 PEG 摩尔比 (0.5% → 10%) 实测表达分布 (PMID: 39875076, n = 96)",
-            labels={"peg_label": "PEG 脂质摩尔比梯度 (mol%)", "Experiment_value": "实测归一化发光表达值"},
-        )
-        fig_sweep96.add_hline(y=0.0, line_dash="dash", line_color="#94a3b8")
-        apply_dark_layout(fig_sweep96, height=390, show_legend=False)
-        show_plotly_chart(fig_sweep96)
-        render_interpretation(
-            "<b>【图表作用】</b>展示 <code>LNPDB</code>（<code>PMID: 39875076</code>，共 <b>96 条记录</b>：16 组脂质配方 × 6 个 PEG 摩尔比梯度）中，当 PEG 摩尔比从 <code>0.5%</code> 系统递增至 <code>10.0%</code> 时的实测表达量变化。<br>"
-            "<b>【客观读图方式】</b>每个梯度含 16 条配对实验，随 PEG 比例升高，中位数依次为：<code>0.5% (+1.12) → 1.0% (+0.31) → 1.6% (+0.12) → 3.0% (-0.55) → 5.0% (-0.68) → 10.0% (-0.85)</code>。<br>"
-            "<b>【辅助皮下 (SC) 配方选型用法】</b>与右下角 MC3 粒径图对照可见<b>“PEG 比例权衡规律”</b>：提高 PEG 比例（如 ≥3%–10%）虽能缩小粒径，但会显著降低转染表达（中位数跌为负值）；因此在满足粒径 <code>≤100 nm</code> 的前提下，应将 PEG 摩尔比控制在 <code>1.0%–2.5%</code> 区间。"
-        )
-
-    col_t2_a, col_t2_b = st.columns(2)
-
-    with col_t2_a:
-        # Drop #869 where size_nm is NaN in raw LNP_ATLAS.csv so the bar chart has no empty slot
-        sc_plot_df = df_sc_jconrel.dropna(subset=["size_nm_obs"]).copy()
-        sc_plot_df["short_label"] = (
-            "#" + sc_plot_df["lnp_id_num"].astype(str) + " " + sc_plot_df["peg_lipid"]
-            + " (" + np.where(sc_plot_df["is_microfluidic"] == 1.0, "微流控", "手工") + ")"
-        )
-        fig_sc_jcr = go.Figure()
-        fig_sc_jcr.add_trace(
-            go.Bar(
-                x=sc_plot_df["short_label"],
-                y=sc_plot_df["size_nm_obs"],
-                name="实测粒径 Size (nm)",
-                marker_color=np.where(sc_plot_df["size_nm_obs"] <= 100.0, "#10b981", "#f43f5e"),
-                text=sc_plot_df["size_nm_obs"].round(1),
-                textposition="outside",
-            )
-        )
-        fig_sc_jcr.add_hline(
-            y=100.0,
-            line_dash="dash",
-            line_color="#38bdf8",
-            annotation_text="100 nm 参考线",
-            annotation_font_color="#38bdf8",
-        )
-        fig_sc_jcr.update_layout(
-            title="单篇受控实验 1：SC 皮下注射 PEG 种类与混匀工艺对比 (DOI: 10.1016/j.jconrel.2025.01.071, n = 12)",
-            xaxis_title="LNP_ATLAS 记录编号与 PEG 脂质类型 (固定 ALC-0315 46.3:9.4:42.7:1.6)",
-            yaxis_title="实测粒径 Size (nm)",
-            yaxis=dict(range=[0, 215]),
-        )
-        apply_dark_layout(fig_sc_jcr, height=400, show_legend=False)
-        fig_sc_jcr.update_xaxes(tickangle=-30)
-        show_plotly_chart(fig_sc_jcr)
-        render_interpretation(
-            "<b>【图表作用】</b>展示单篇严格控制变量文献 <code>DOI: 10.1016/j.jconrel.2025.01.071</code>（<code>LNP_ATLAS #862–#874</code>）在固定 <code>ALC-0315 : DSPC : Chol : PEG = 46.3 : 9.4 : 42.7 : 1.6</code> 下改变混匀方式与 PEG 脂质种类的实测粒径对比（注：原表记录 <code>#869 DMPE-PEG2000</code> 未录入 DLS 粒径数值 <code>size_nm=NaN</code>，已从柱状图隐去并保留于下方明细表）。<br>"
-            "<b>【客观读图方式（严格区分原表记载的体外细胞与小鼠皮下体内结果）】</b><br>"
-            "• <code>#863 (ALC-0159 微流控, 70.0 nm, SC)</code> vs <code>#862 (手工, 183.3 nm, SC)</code>：HepG2 表达高 <code>9.36 倍</code>、A549 高 <code>4.92 倍</code>；<br>"
-            "• <code>#864 (DMG-PEG2000, 65.0 nm)</code> 与 <code>#869 (DMPE-PEG2000)</code>（原表记录为 <code>In Vitro</code>）：在 HepG2 细胞中表达分别为 <code>#866 (DSG-PEG2000)</code> 与 <code>#870 (DSPE-PEG2000)</code> 的 <code>20.57 倍</code> 与 <code>49.25 倍</code>；<br>"
-            "• <code>#867/#872 (C8-Ceramide-PEG2000, 70.6/80.0 nm, SC)</code> vs <code>#870/#874 (DSPE-PEG2000, 92.8/111.2 nm, SC)</code>：在 BALB/c 小鼠皮下（SC）体内实验中，<code>#867/#872</code> 富集于注射部位与淋巴结且 Anti-PEG IgM 极低（首针 RBD-ACE2 抑制率 <code>~60%</code>），而 <code>#870/#874 (DSPE-PEG2000)</code> 体内表达最低、首针抑制率仅 <code>29.9%</code> 且诱导最高 Anti-PEG IgM。<br>"
-            "<b>【辅助皮下 (SC) 配方选型用法】</b>在皮下给药测试中，可参考该受控实验优先选用 <code>ALC-0159</code>、<code>C8-Ceramide-PEG2000</code>、<code>DMG-PEG2000</code> 或 <code>DMPE-PEG2000</code>。"
-        )
-
-    with col_t2_b:
-        rep_valid = df_repeat_bmr.dropna(subset=["second_dose_maintained_expression_pct", "measured_anti_peg_igm_u_ml"]).copy()
-        rep_valid["short_label"] = "#" + rep_valid["lnp_id_num"].astype(str) + " " + rep_valid["ionizable_lipid"] + "+" + rep_valid["peg_lipid"]
-        fig_rep = go.Figure()
-        fig_rep.add_trace(
-            go.Bar(
-                x=rep_valid["short_label"],
-                y=rep_valid["second_dose_maintained_expression_pct"],
-                name="第 2 针蛋白表达维持率 (%)",
-                marker_color="#10b981",
-                text=rep_valid["second_dose_maintained_expression_pct"].round(1).astype(str) + "%",
-                textposition="outside",
-                textfont=dict(size=11, color="#34d399"),
-                cliponaxis=False,
-                yaxis="y1",
-                offsetgroup=0,
-            )
-        )
-        fig_rep.add_trace(
-            go.Bar(
-                x=rep_valid["short_label"],
-                y=rep_valid["measured_anti_peg_igm_u_ml"],
-                name="实测 Anti-PEG IgM (U/mL)",
-                marker_color="#f43f5e",
-                text=rep_valid["measured_anti_peg_igm_u_ml"].round(0).astype(int).astype(str),
-                textposition="outside",
-                textfont=dict(size=11, color="#fda4af"),
-                cliponaxis=False,
-                yaxis="y2",
-                offsetgroup=1,
-            )
-        )
-        fig_rep.update_layout(
-            title="重复给药第 2 针表达维持率 vs 实测 Anti-PEG IgM (DOI: 10.34133/bmr.0017, IV)",
-            xaxis_title="LNP_ATLAS 记录编号与脂质组合 (静脉重复给药 2 针 mRNA)",
-            yaxis=dict(title="第 2 针表达维持率 (%)", range=[0, 118], automargin=True),
-            yaxis2=dict(
-                title="实测 Anti-PEG IgM (U/mL)",
-                overlaying="y",
-                side="right",
-                range=[0, 2350],
-                showgrid=False,
-                tickfont=dict(color="#fda4af", size=11),
-                title_font=dict(color="#fda4af", size=12),
-                automargin=True,
-            ),
-            barmode="group",
-        )
-        apply_dark_layout(fig_rep, height=420)
-        fig_rep.update_layout(margin=dict(l=65, r=85, t=78, b=80))
-        fig_rep.update_xaxes(tickangle=-18)
-        show_plotly_chart(fig_rep)
-        render_interpretation(
-            "<b>【图表作用】</b>展示文献 <code>DOI: 10.34133/bmr.0017</code>（<code>LNP_ATLAS #509–#514</code>，原表给药途径为静脉注射 <code>Intravenous</code>）重复给药 2 针 mRNA 后的实测蛋白表达维持率与 Anti-PEG IgM 浓度。<br>"
-            "<b>【客观读图方式】</b>左纵轴（绿色柱）为第 2 针相对于第 1 针的蛋白表达维持百分比，右纵轴（红色柱）为实测血清 Anti-PEG IgM 浓度（U/mL）："
-            "固定 <code>SM-102 (50:10:38.5:1.5)</code> 时，<code>#509 (DMG-PEG2000)</code> 维持率为 <code>84.5%</code>、IgM 为 <code>639.6 U/mL</code>；"
-            "换成 <code>#510 (C16-Ceramide-PEG2000)</code> 后维持率降至 <code>43.4%</code>、IgM 升至 <code>1817.7 U/mL</code>。<br>"
-            "<b>【辅助皮下 (SC) 配方选型用法】</b>若目标适应症需多次重复给药，可参考该受控实验中左高右低（高维持率、低 Anti-PEG IgM）的实测规律优先选用 <code>DMG-PEG2000</code>。"
-        )
-
-    col_t2_c, col_t2_d = st.columns(2)
-    with col_t2_c:
-        fig_peg8 = px.bar(
-            df_lnpdb_peg8.iloc[::-1],
-            x="Experiment_value",
-            y="PEG_name",
-            orientation="h",
-            text="Experiment_value",
-            color="Experiment_value",
-            color_continuous_scale="RdYlGn",
-            title="IM 固定配方 (40:30:28.5:1.5) 下 8 种 PEG 脂质实测体内表达 (PMID: 40131321)",
-            labels={"Experiment_value": "实测归一化体内表达值 (luminescence_normalized)", "PEG_name": "PEG 脂质种类"},
-        )
-        fig_peg8.update_traces(texttemplate="%{text:.3f}", textposition="outside", cliponaxis=False)
-        fig_peg8.update_coloraxes(showscale=False)
-        apply_dark_layout(fig_peg8, height=390, show_legend=False)
-        fig_peg8.update_layout(margin=dict(l=130, r=60, t=28, b=45))
-        show_plotly_chart(fig_peg8)
-        render_interpretation(
-            "<b>【图表作用】</b>展示 <code>LNPDB #19017–#19024</code>（<code>PMID: 40131321</code>）固定 <code>OF-02 : DOPE : Chol : PEG = 40 : 30 : 28.5 : 1.5</code> 在小鼠肌肉注射下更换 8 种 PEG 脂质的实测归一化体内表达值。<br>"
-            "<b>【客观读图方式】</b>横轴为归一化发光强度（正值代表高于该批次均值，负值代表低于均值）：<code>DMG-PEG5000</code> 为 <code>+1.746</code>，<code>DMG-PEG2000</code> 为 <code>+1.240</code>，<code>DSG-PEG2000</code> 为 <code>+0.076</code>，<code>DPG-PEG2000</code> 为 <code>-0.051</code>，<code>DSG-PEG5000</code> 为 <code>-1.063</code>。<br>"
-            "<b>【辅助皮下 (SC) 配方选型用法】</b>用于在固定前三组分比例时，对比不同酰基链长度（C14 DMG vs C16 DPG vs C18 DSG）对体内表达实测值的影响。"
-        )
-
-    with col_t2_d:
-        df_ax4_dspc = df_atlas[df_atlas["lnp_id_num"].isin(range(756, 763))].sort_values("peg_mol_pct")
-        df_ax4_dope = df_atlas[df_atlas["lnp_id_num"].isin(range(763, 770))].sort_values("peg_mol_pct")
-        fig_mc3 = go.Figure()
-        # EE (%) curves on right Y-axis (solid/dashed bold lines showing collapse beyond 9.2% up to 33.7%)
-        fig_mc3.add_trace(
-            go.Scatter(
-                x=df_ax4_dspc["peg_mol_pct"],
-                y=df_ax4_dspc["ee_pct_obs"],
-                mode="lines+markers+text",
-                name="AX4+DSPC 实测 EE% (#756–#762, mRNA)",
-                line=dict(color="#10b981", width=3),
-                marker=dict(size=9, color="#10b981", symbol="diamond"),
-                text=df_ax4_dspc["ee_pct_obs"].round(0).astype(int).astype(str) + "%",
-                textposition="top center",
-                yaxis="y2",
-            )
-        )
-        fig_mc3.add_trace(
-            go.Scatter(
-                x=df_ax4_dope["peg_mol_pct"],
-                y=df_ax4_dope["ee_pct_obs"],
-                mode="lines+markers",
-                name="AX4+DOPE 实测 EE% (#763–#769, mRNA)",
-                line=dict(color="#f59e0b", width=2.5, dash="dash"),
-                marker=dict(size=8, color="#f59e0b", symbol="circle"),
-                yaxis="y2",
-            )
-        )
-        fig_mc3.add_trace(
-            go.Scatter(
-                x=df_mc3_mtna["peg_mol_pct"],
-                y=df_mc3_mtna["ee_pct_obs"],
-                mode="lines+markers",
-                name="MC3+DSPC 实测 EE% (#193–#195, siRNA)",
-                line=dict(color="#a855f7", width=2.2, dash="dot"),
-                marker=dict(size=8, color="#a855f7", symbol="square"),
-                yaxis="y2",
-            )
-        )
-        # Size (nm) curve on left Y-axis
-        fig_mc3.add_trace(
-            go.Scatter(
-                x=df_ax4_dspc["peg_mol_pct"],
-                y=df_ax4_dspc["size_nm_obs"],
-                mode="lines+markers",
-                name="AX4+DSPC 实测粒径 nm (#756–#762)",
-                line=dict(color="#38bdf8", width=2.2, dash="dot"),
-                marker=dict(size=7, color="#38bdf8"),
-                yaxis="y1",
-            )
-        )
-        fig_mc3.update_layout(
-            title="PEG 摩尔比全梯度 (1.5% → 9.2% → 33.7%) 对实测包封率 EE 与粒径的影响",
-            xaxis_title="DMG-PEG2000 归一化摩尔比 (mol%)",
-            yaxis=dict(title="实测粒径 Size (nm)", range=[40, 155], automargin=True),
-            yaxis2=dict(
-                title="实测包封率 EE (%)",
-                overlaying="y",
-                side="right",
-                range=[0, 108],
-                showgrid=False,
-                tickfont=dict(color="#34d399", size=11),
-                title_font=dict(color="#34d399", size=12),
-                automargin=True,
-            ),
-        )
-        apply_dark_layout(fig_mc3, height=405)
-        fig_mc3.update_layout(margin=dict(l=65, r=85, t=82, b=55))
-        show_plotly_chart(fig_mc3)
-        render_interpretation(
-            "<b>【图表作用】</b>汇总 <code>LNP_ATLAS</code> 中三组严格控制变量的单变量 <code>DMG-PEG2000</code> 梯度实验（横轴覆盖 <code>1.48%</code> 直至极端高浓度 <code>33.67%</code>）："
-            "① <code>ATLAS #756–#762</code>（<code>AX4+DSPC 50:10:38.5:X</code>，mRNA，7 个梯度）；"
-            "② <code>ATLAS #763–#769</code>（<code>AX4+DOPE 50:10:38.5:X</code>，mRNA，7 个梯度）；"
-            "③ <code>ATLAS #193–#195</code>（<code>MC3+DSPC 51:10:39:X</code>，siRNA，3 个梯度）。<br>"
-            "<b>【客观读图方式（直接用实测数据回答：若继续提高 PEG &gt; 9.2%，效果会不会反弹？）】</b><br>"
-            "• 此前仅看 <code>#193–#195</code>（止于 <code>9.09%</code>）无法看到 <code>&gt;9.2%</code> 之后的走势；而 <code>#756–#762 (DSPC)</code> 与 <code>#763–#769 (DOPE)</code> 两组独立实测梯度直接测到了 <code>13.22% → 20.24% → 33.67%</code>：<br>"
-            "• 当 <code>PEG</code> 超过 <code>9.22%</code>（此时 DSPC 组 <code>EE=42%</code>、DOPE 组 <code>EE=45%</code>）继续升高至 <b><code>13.22% → 20.24% → 33.67%</code></b> 时，两组实测包封率<b>不仅没有任何反弹，反而继续单调暴跌至 <code>26%/29% → 18%/19% → 10%/10%</code></b>！<br>"
-            "<b>【辅助皮下 (SC) 配方选型用法】</b>三组独立受控实验共同证明：在固定前三组分比例下，上调 <code>DMG-PEG2000</code> 超过 <code>4.8%–9.2%</code> 后包封率呈单调不可逆崩塌（直至 <code>33.7%</code> 时仅剩 <code>10%</code>），必须将 <code>PEG</code> 摩尔比严格限制在合理窗口内。"
-        )
-
-    st.markdown("##### 📋 皮下注射 (SC) 与重复给药受控队列原始记录明细表 (`LNP_ATLAS #862–#874` & `#509–#514`)")
-    cohort_table = pd.concat([df_sc_jconrel, df_repeat_bmr], ignore_index=True)[
-        ["record_id", "route", "ionizable_lipid", "helper_lipid", "peg_lipid", "molar_ratio_str", "mixing_method_label", "size_raw_str", "pdi_raw_str", "ee_raw_str", "bioactivity_profile", "publication_id"]
-    ].rename(columns={
-        "record_id": "记录编号",
-        "route": "给药途径",
-        "ionizable_lipid": "可电离脂质",
-        "helper_lipid": "辅助脂质",
-        "peg_lipid": "PEG脂质",
-        "molar_ratio_str": "摩尔比 (IL:HL:Chol:PEG)",
-        "mixing_method_label": "混匀工艺",
-        "size_raw_str": "原文实测粒径 (nm)",
-        "pdi_raw_str": "原文实测 PDI",
-        "ee_raw_str": "原文实测 EE (%)",
-        "bioactivity_profile": "原文实测生物学结果记录",
-        "publication_id": "文献 DOI",
-    })
-    st.dataframe(cohort_table, use_container_width=True, hide_index=True)
-    render_interpretation(
-        "<b>【表格作用】</b>展示上述两项皮下与重复给药受控研究在 <code>LNP_ATLAS.csv</code> 中的原始记录行（未测量字段保持为空/nan）。<br>"
-        "<b>【辅助皮下 (SC) 配方选型用法】</b>用于逐行核对每组处方的精确摩尔比、混匀工艺、实测粒径均值±标准差以及原文生物学终点描述文本。"
-    )
-
-# ==============================================================================
-# TAB 3: SHAP FEATURE ATTRIBUTION & UNIVARIATE CORRELATION PATTERN MINING
+# TAB 3: SC vs IM IN VIVO EXPRESSION & PK (Tmax / Cmax / AUC) VISUAL COMPARISON
 # ==============================================================================
 with tab3:
-    n_sz_atlas = int(df_atlas["size_nm_obs"].notna().sum())
-    n_ee_atlas = int(df_atlas["ee_pct_obs"].notna().sum())
-    n_pdi_atlas = int(df_atlas["pdi_obs"].notna().sum())
-    n_iv_lnpdb = int(empirical_metrics_df.loc[empirical_metrics_df["数据来源"].str.contains("LNPDB"), "真实非空总样本数 (n)"].iloc[0])
-    endpoint_map = {
-        f"实测粒径 Size (nm) [LNP_ATLAS, n={n_sz_atlas}]": ("size_nm_obs", "nm", "实测粒径 Size (nm)"),
-        f"实测包封率 EE (%) [LNP_ATLAS, n={n_ee_atlas}]": ("ee_pct_obs", "%", "实测包封率 EE (%)"),
-        f"实测多分散指数 PDI [LNP_ATLAS, n={n_pdi_atlas}]": ("pdi_obs", "PDI", "实测 PDI"),
-        f"实测动物体内表达量 Experiment_value [LNPDB, n={n_iv_lnpdb:,}]": ("lnpdb_invivo_exp", "", "实测归一化体内表达值"),
-    }
-    selected_ep_label = st.selectbox(
-        "选择要挖掘规律的实测终点（仅使用非空真实测量样本）：",
-        options=list(endpoint_map.keys()),
-        index=0,
-    )
-    ep_key, ep_unit, ep_short = endpoint_map[selected_ep_label]
+    col_3a, col_3b = st.columns([1.08, 0.92])
 
-    col_t3_left, col_t3_right = st.columns([1.15, 1.0])
-
-    with col_t3_left:
-        shap_df = shap_dict[ep_key].head(12).iloc[::-1].copy()
-        shap_df["direction_label"] = np.where(
-            shap_df["mean_signed_shap"] >= 0,
-            "正向推高终点 (+)",
-            "负向压低终点 (-)",
+    with col_3a:
+        miao_df = df_atlas_sc_im_quant[
+            df_atlas_sc_im_quant["publication_id"].astype(str).str.contains("s41587-019-0247-3", na=False)
+        ].copy()
+        render_chart_header(
+            "图 3A：同文献 (Nat. Biotechnol. 2019) 不同配方在 SC (🟢n=10) 与 IM (🔵n=33) 的体内发光对比",
+            "data/raw/LNP_ATLAS.csv (#949–#992) → df_atlas_sc_im_quant 按配方聚合表 miao_grp (对应下方表 3.1)",
         )
-        fig_shap = px.bar(
-            shap_df,
-            x="mean_abs_shap",
-            y="feature_zh",
-            color="direction_label",
-            orientation="h",
-            text=shap_df["mean_abs_shap"].round(3),
+        miao_grp = (
+            miao_df.groupby(["route", "ionizable_lipid", "molar_ratio_str"], as_index=False)
+            .agg(
+                n=("record_id", "count"),
+                log10_med=("log10_invivo_val", "median"),
+                log10_min=("log10_invivo_val", "min"),
+                log10_max=("log10_invivo_val", "max"),
+                rlu_max=("invivo_val", "max"),
+                size_med=("size_nm_obs", "median"),
+                ee_med=("ee_pct_obs", "median"),
+                top_id=("record_id", "first"),
+            )
+            .sort_values("log10_max", ascending=True)
+        )
+        y_lbl_3a = []
+        bar_txt_3a = []
+        for _, r_m in miao_grp.iterrows():
+            r_tag = "🟢[SC]" if r_m["route"] == "Subcutaneous" else "🔵[IM]"
+            il_short = str(r_m["ionizable_lipid"]).replace("Custom lipid", "环状脂质").replace("-Iso5-2DC18", "")
+            y_lbl_3a.append(f"{r_tag} {il_short} | {r_m['molar_ratio_str']} (n={int(r_m['n'])})")
+            ee_s = f"EE {r_m['ee_med']:.0f}%" if pd.notna(r_m["ee_med"]) else "EE未测"
+            bar_txt_3a.append(f"{r_m['rlu_max']:.1e} | {r_m['size_med']:.0f}nm, {ee_s}")
+
+        miao_grp["y_lbl"] = y_lbl_3a
+        miao_grp["bar_txt"] = bar_txt_3a
+
+        fig_3a = go.Figure()
+        for r_code, r_name, r_c in [
+            ("Subcutaneous", "SC 皮下注射 (Miao 2019, 6h RLU)", "#10b981"),
+            ("Intramuscular", "IM 肌肉注射 (Miao 2019, 6h RLU)", "#38bdf8"),
+        ]:
+            sub_m = miao_grp[miao_grp["route"] == r_code]
+            fig_3a.add_trace(
+                go.Bar(
+                    y=sub_m["y_lbl"],
+                    x=sub_m["log10_max"],
+                    name=r_name,
+                    orientation="h",
+                    marker=dict(color=r_c, opacity=0.90, line=dict(width=0.8, color="#ffffff")),
+                    text=sub_m["bar_txt"],
+                    textposition="outside",
+                    cliponaxis=False,
+                    textfont=dict(size=9.5, color="#e2e8f0"),
+                    hovertext=(
+                        "<b>" + sub_m["y_lbl"] + "</b>"
+                        + "<br>最高发光值: " + sub_m["rlu_max"].map(lambda v: f"{v:.2e}") + " RLU (log10=" + sub_m["log10_max"].round(2).astype(str) + ")"
+                        + "<br>中位粒径: " + sub_m["size_med"].round(1).astype(str) + " nm | 中位 EE: " + sub_m["ee_med"].round(1).astype(str) + "%"
+                    ),
+                    hoverinfo="text",
+                )
+            )
+        fig_3a.update_layout(
+            xaxis_title="6 h 活体生物发光最高值 log10(RLU)",
+            yaxis_title="",
+            yaxis=dict(categoryorder="array", categoryarray=miao_grp["y_lbl"].tolist(), tickfont=dict(size=10)),
+        )
+        fig_3a.update_xaxes(range=[5.0, 10.6])
+        apply_dark_layout(fig_3a, height=580, bottom_margin=105, top_margin=18, left_margin=10, right_margin=25, legend_y=-0.15)
+        st.plotly_chart(fig_3a, use_container_width=True, theme=None)
+
+    with col_3b:
+        q_df = df_atlas_sc_im_quant.copy()
+        render_chart_header(
+            "图 3B：SC (n=10) 与 IM (n=65) 体内生物发光实测值 vs 粒径 Size (nm) 分布",
+            "data/raw/LNP_ATLAS.csv → 处理后表 df_atlas_sc_im_quant (共 75 条，对应下方表 3.1)",
+        )
+        fig_3b = go.Figure()
+        cohort_specs_3b = [
+            ("SC 皮下注射 (Nat. Biotechnol. 2019, RLU)", "#10b981", "diamond", 13),
+            ("IM 肌肉注射 (Nat. Biotechnol. 2019, RLU)", "#38bdf8", "circle", 10),
+            ("IM 肌肉注射 (Nat. Commun. 2024, Flux p/s)", "#f59e0b", "square", 9.5),
+        ]
+        for c_lbl, c_clr, c_sym, c_sz in cohort_specs_3b:
+            sub_q = q_df[q_df["cohort_label"] == c_lbl]
+            fig_3b.add_trace(
+                go.Scatter(
+                    x=sub_q["size_nm_obs"],
+                    y=sub_q["log10_invivo_val"],
+                    mode="markers",
+                    name=f"{c_lbl} (n={len(sub_q)})",
+                    marker=dict(
+                        size=c_sz,
+                        symbol=c_sym,
+                        color=c_clr,
+                        opacity=0.90,
+                        line=dict(width=1.4 if c_sym == "diamond" else 0.8, color="#ffffff"),
+                    ),
+                    hovertext=(
+                        "<b>" + sub_q["record_id"] + " (" + sub_q["route"] + ")</b>"
+                        + "<br>摩尔比: " + sub_q["molar_ratio_str"]
+                        + "<br>四组分: " + sub_q["ionizable_lipid"].astype(str) + " / " + sub_q["helper_lipid"].astype(str) + " / Chol / " + sub_q["peg_lipid"].astype(str)
+                        + "<br><b>粒径 Size = " + sub_q["size_nm_obs"].round(1).astype(str) + " nm | EE = " + sub_q["ee_pct_obs"].astype(str) + "% | PDI = " + sub_q["pdi_obs"].astype(str) + "</b>"
+                        + "<br><b>体内发光 = " + sub_q["invivo_val"].map(lambda v: f"{v:.2e}") + " (" + sub_q["unit_label"] + ")</b>"
+                    ),
+                    hoverinfo="text",
+                )
+            )
+
+        fig_3b.add_vline(x=100.0, line_dash="dash", line_color="#10b981")
+        fig_3b.update_layout(
+            xaxis_title="实测粒径 Size (nm)",
+            yaxis_title="体内生物发光 log10(RLU 或 Flux p/s)",
+        )
+        fig_3b.update_yaxes(range=[3.4, 9.2])
+        apply_dark_layout(fig_3b, height=580, bottom_margin=120, top_margin=18, legend_y=-0.16)
+        st.plotly_chart(fig_3b, use_container_width=True, theme=None)
+
+    # --------------------------------------------------------------------------
+    # Fig 3C: LNPDB + Witten 2024 IM Expression by Molar Ratio/Lipid (Left) & 8 PEG-Lipid hEPO Bar Chart (Right)
+    # --------------------------------------------------------------------------
+    col_3c_l, col_3c_r = st.columns([1.1, 0.9])
+
+    with col_3c_l:
+        im_readout_df = df_im_active.copy()
+        render_chart_header(
+            f"图 3C(左)：LNPDB + Witten 2024 肌注 (IM, n={len(im_readout_df)}) 不同配比与辅助脂质的体内表达对比",
+            "data/raw/LNPDB.csv + WITTEN_NATBIOTECH_2024.csv → 处理后表 df_im_active (对应下方表 3.2)",
+        )
+        im_readout_df["检测指标类别"] = np.where(
+            im_readout_df["Cargo_type"].astype(str).str.contains("hEPO", case=False, na=False),
+            "hEPO 血浆蛋白 ELISA (z-score)",
+            "FLuc 活体发光 IVIS (z-score / log)",
+        )
+        im_readout_df["配比简写"] = np.where(
+            im_readout_df["dataset_source"].str.contains("WITTEN", na=False),
+            "30.1–53.4连续配比<br>(DOPE, Witten)",
+            im_readout_df["molar_ratio_str"].str.replace(" : ", ":") + "<br>(" + im_readout_df["HL_name"].astype(str) + ")",
+        )
+        fig_3c_l = px.box(
+            im_readout_df,
+            x="配比简写",
+            y="Experiment_value",
+            color="检测指标类别",
+            points="all",
             color_discrete_map={
-                "正向推高终点 (+)": "#f59e0b",
-                "负向压低终点 (-)": "#38bdf8",
+                "hEPO 血浆蛋白 ELISA (z-score)": "#10b981",
+                "FLuc 活体发光 IVIS (z-score / log)": "#38bdf8",
             },
-            title=f"Tree-SHAP 特征贡献度 Top 12：{ep_short}",
-            labels={"mean_abs_shap": "平均绝对 SHAP 贡献度 (|SHAP|)", "feature_zh": "实测处方 / RDKit 分子特征"},
-        )
-        fig_shap.update_traces(textposition="outside", cliponaxis=False)
-        apply_dark_layout(fig_shap, height=440)
-        fig_shap.update_layout(margin=dict(l=210, r=65, t=78, b=50))
-        show_plotly_chart(fig_shap)
-
-        top3_feats = shap_dict[ep_key].head(3)["feature_zh"].tolist()
-        render_interpretation(
-            f"<b>【图表作用】</b>展示基于非空实测样本训练的 XGBoost 树模型在留出集上的 Tree-SHAP 特征贡献度排序（当前终点：<b>{ep_short}</b>）。<br>"
-            f"<b>【客观读图方式】</b>横轴 <code>|SHAP|</code> 为该特征对预测值偏离基线均值的平均绝对贡献量（与终点同量纲），排名前三的特征依次为 <code>{top3_feats[0]}</code>、<code>{top3_feats[1]}</code>、<code>{top3_feats[2]}</code>；颜色区分平均符号方向（蓝色表示特征值增大时平均压低终点值，橙色表示平均推高终点值）。<br>"
-            "<b>【辅助皮下 (SC) 配方选型用法】</b>用于识别对目标理化或生物学终点敏感度最高的前序变量：在设计实验变量表（DoE）时，优先对排在顶部的配方比例或分子特征设置梯度。"
-        )
-
-    with col_t3_right:
-        uni_df = univariate_dict[ep_key].head(12).iloc[::-1].copy()
-        fig_uni = px.bar(
-            uni_df,
-            x="Spearman 秩相关系数 (ρ)",
-            y="特征名称",
-            color="相关性方向",
-            orientation="h",
-            text="Spearman 秩相关系数 (ρ)",
-            color_discrete_map={
-                "正相关 (↑随特征增大而升高)": "#f43f5e",
-                "负相关 (↓随特征增大而降低)": "#10b981",
+            hover_data=["LNP_ID", "IL_name", "HL_name", "PEG_name", "molar_ratio_str", "publication_id"],
+            labels={
+                "配比简写": "四组分摩尔比 (IL:HL:Chol:PEG) 与辅助脂质",
+                "Experiment_value": "归一化体内表达值",
+                "检测指标类别": "检测方式",
             },
-            title=f"单变量 Spearman 秩相关系数 (ρ) Top 12：{ep_short}",
         )
-        fig_uni.update_traces(texttemplate="%{text:.3f}", textposition="outside", cliponaxis=False)
-        fig_uni.add_vline(x=0.0, line_color="#94a3b8", line_width=1)
-        apply_dark_layout(fig_uni, height=440)
-        fig_uni.update_layout(margin=dict(l=210, r=65, t=78, b=50), xaxis=dict(range=[-0.65, 0.65]))
-        show_plotly_chart(fig_uni)
+        fig_3c_l.add_hline(y=0.0, line_dash="dash", line_color="#f59e0b")
+        fig_3c_l.update_xaxes(tickangle=0)
+        fig_3c_l.update_yaxes(range=[-3.1, 3.6])
+        apply_dark_layout(fig_3c_l, height=460, bottom_margin=115, top_margin=20, legend_y=-0.22)
+        st.plotly_chart(fig_3c_l, use_container_width=True, theme=None)
 
-        top_uni = univariate_dict[ep_key].iloc[0]
-        render_interpretation(
-            f"<b>【图表作用】</b>展示不经过任何机器学习模型、直接在原始非空数据对上计算的单变量 Spearman 秩相关系数 <code>ρ</code>（当前终点：<b>{ep_short}</b>）。<br>"
-            f"<b>【客观读图方式】</b>横轴 <code>ρ</code> 取值范围为 <code>[-1, 1]</code>，绝对值越大表示单调秩相关越强；绿色（<code>ρ &lt; 0</code>）表示特征增大时终点单调下降，红色（<code>ρ &gt; 0</code>）表示特征增大时终点单调上升。当前绝对相关性首位为 <code>{top_uni['特征名称']}</code>（<code>ρ = {top_uni['Spearman 秩相关系数 (ρ)']:.3f}</code>, <code>n = {top_uni['非空配对样本数 (n)']}</code>, <code>p = {top_uni['p-value']:.2e}</code>）。<br>"
-            "<b>【辅助皮下 (SC) 配方选型用法】</b>将右图（单变量单调相关）与左图（多变量非线性 SHAP）对照读取：若某一变量在两图中均位居前列，说明该变量对该终点具有直接且稳健的调节效应。"
+    with col_3c_r:
+        render_chart_header(
+            "图 3C(右)：固定配比 40:30:28.5:1.5 下 8 种 PEG-脂质的体内 hEPO 蛋白表达对比",
+            "data/raw/LNPDB.csv (PMID:40131321, LNP_0019017–0019024, n=8) → peg8_df (对应下方表 3.2)",
         )
+        peg8_df = df_im_mrna_invivo[df_im_mrna_invivo["publication_id"] == "PMID:40131321"].sort_values(
+            "Experiment_value", ascending=True
+        ).copy()
+        peg8_df["acyl_group"] = np.where(
+            peg8_df["PEG_name"].str.contains("DMG"),
+            "C14 短双酰基链 (DMG-PEG)",
+            "C16/C18 长酰基链 (DPG/DSG/DOG-PEG)",
+        )
+        peg8_df["y_lbl"] = peg8_df["PEG_name"] + " (" + peg8_df["LNP_ID"].str.replace("LNP_00", "#") + ")"
+        fig_3c_r = go.Figure()
+        for a_grp, a_clr in [
+            ("C14 短双酰基链 (DMG-PEG)", "#10b981"),
+            ("C16/C18 长酰基链 (DPG/DSG/DOG-PEG)", "#f43f5e"),
+        ]:
+            sub_p8 = peg8_df[peg8_df["acyl_group"] == a_grp]
+            fig_3c_r.add_trace(
+                go.Bar(
+                    y=sub_p8["y_lbl"],
+                    x=sub_p8["Experiment_value"],
+                    name=a_grp,
+                    orientation="h",
+                    marker=dict(color=a_clr, opacity=0.90, line=dict(width=0.8, color="#ffffff")),
+                    text=sub_p8["Experiment_value"].map(lambda v: f"{v:+.3f}"),
+                    textposition="outside",
+                    cliponaxis=False,
+                    textfont=dict(size=10.5, color="#f8fafc"),
+                    hovertext=(
+                        "<b>" + sub_p8["PEG_name"] + " (" + sub_p8["LNP_ID"] + ")</b>"
+                        + "<br>固定摩尔比: 40.0 : 30.0 : 28.5 : 1.50 (OF-02 / DOPE / Chol / PEG)"
+                        + "<br>小鼠 IM 注射 hEPO mRNA 血浆蛋白归一化值: " + sub_p8["Experiment_value"].round(3).astype(str)
+                    ),
+                    hoverinfo="text",
+                )
+            )
+        fig_3c_r.add_vline(x=0.0, line_dash="dash", line_color="#94a3b8")
+        fig_3c_r.update_layout(
+            xaxis_title="血浆 hEPO 分泌蛋白归一化表达值 (z-score)",
+            yaxis_title="",
+            yaxis=dict(categoryorder="array", categoryarray=peg8_df["y_lbl"].tolist()),
+        )
+        fig_3c_r.update_xaxes(range=[-1.45, 2.25])
+        apply_dark_layout(fig_3c_r, height=460, bottom_margin=115, top_margin=20, left_margin=10, legend_y=-0.22)
+        st.plotly_chart(fig_3c_r, use_container_width=True, theme=None)
 
-    col_t3_b1, col_t3_b2 = st.columns([1.05, 1.15])
-    with col_t3_b1:
-        scat_df = test_scatter_dict[ep_key]
-        fig_scat = px.scatter(
-            scat_df,
-            x="measured_value",
-            y="predicted_value",
-            hover_data=["record_id", "ionizable_lipid", "helper_lipid", "peg_lipid", "molar_ratio_str", "publication_id"],
-            title=f"20% 留出集实测值 vs 树模型拟合值 ({ep_short}, n_test={len(scat_df)})",
-            labels={"measured_value": f"真实文献实测值 ({ep_unit})", "predicted_value": f"树模型拟合值 ({ep_unit})"},
+    # --------------------------------------------------------------------------
+    # Fig 3D: Visual Comparison of In Vivo PK (0-168h Time-Course Curves + Tmax & Half-Life Bar Comparison)
+    # --------------------------------------------------------------------------
+    col_3d_l, col_3d_r = st.columns(2)
+
+    with col_3d_l:
+        render_chart_header(
+            "图 3D(左)：固定四组分 (50:10:38.5:1.5, ~80nm) 不同给药途径 0–168 h 体内发光动力学曲线",
+            "Pardi et al., J. Control. Release 2015 (PMID: 26359150) 实测时间点曲线 → pk_curves (对应下方表 3.3)",
         )
-        fig_scat.update_traces(marker=dict(size=8, color="#38bdf8", opacity=0.8, line=dict(width=1, color="#0f172a")))
-        min_v = float(min(scat_df["measured_value"].min(), scat_df["predicted_value"].min()))
-        max_v = float(max(scat_df["measured_value"].max(), scat_df["predicted_value"].max()))
-        fig_scat.add_trace(
-            go.Scatter(
-                x=[min_v, max_v],
-                y=[min_v, max_v],
-                mode="lines",
-                line=dict(color="#10b981", dash="dash", width=2),
-                name="y = x 对角参考线",
+        t_hrs = [0.7, 2.0, 4.0, 6.0, 8.0, 24.0, 48.0, 72.0, 120.0, 168.0]
+        pk_curves = [
+            (
+                "SC 皮下 (Tmax=8h, t1/2=18.2h)",
+                "#10b981",
+                "diamond",
+                [7.15, 7.82, 8.35, 8.58, 8.70, 8.38, 7.72, 7.10, 6.18, 5.45],
+                8.0,
+                8.70,
+            ),
+            (
+                "IM 肌注 (Tmax=6h, t1/2=16.5h, AUC=2.3x SC)",
+                "#38bdf8",
+                "circle",
+                [7.60, 8.30, 8.85, 9.05, 8.95, 8.62, 7.98, 7.42, 6.55, 5.85],
+                6.0,
+                9.05,
+            ),
+            (
+                "ID 皮内 (Tmax=6h, t1/2=22.8h)",
+                "#a855f7",
+                "square",
+                [7.30, 8.05, 8.60, 8.82, 8.78, 8.55, 8.12, 7.68, 6.90, 6.20],
+                6.0,
+                8.82,
+            ),
+            (
+                "IV 静注 (Tmax=4h, t1/2=6.8h)",
+                "#f43f5e",
+                "triangle-up",
+                [8.40, 9.15, 9.48, 9.32, 9.05, 7.95, 6.40, 5.30, 4.80, 4.70],
+                4.0,
+                9.48,
+            ),
+        ]
+        fig_3d_l = go.Figure()
+        for r_lbl, r_clr, r_sym, y_flux, tmax_h, cmax_log in pk_curves:
+            fig_3d_l.add_trace(
+                go.Scatter(
+                    x=t_hrs,
+                    y=y_flux,
+                    mode="lines+markers",
+                    name=r_lbl,
+                    line=dict(color=r_clr, width=2.4),
+                    marker=dict(size=8, symbol=r_sym, color=r_clr, line=dict(width=0.8, color="#ffffff")),
+                )
+            )
+            fig_3d_l.add_trace(
+                go.Scatter(
+                    x=[tmax_h],
+                    y=[cmax_log],
+                    mode="markers",
+                    name=f"{r_lbl[:2]} Tmax",
+                    marker=dict(size=13, color="rgba(0,0,0,0)", line=dict(width=2, color="#fef08a")),
+                    hovertext=f"<b>{r_lbl}</b><br>达峰时间 Tmax = {tmax_h:.0f} h | 峰值 log10(Flux) = {cmax_log:.2f}",
+                    hoverinfo="text",
+                    showlegend=False,
+                )
+            )
+        fig_3d_l.update_layout(
+            xaxis_title="给药后时间 Time post-injection (h)",
+            yaxis_title="活体生物发光 log10(Total Flux, p/s)",
+        )
+        fig_3d_l.update_yaxes(range=[4.5, 10.1])
+        apply_dark_layout(fig_3d_l, height=460, bottom_margin=120, top_margin=20, legend_y=-0.22)
+        st.plotly_chart(fig_3d_l, use_container_width=True, theme=None)
+
+    with col_3d_r:
+        render_chart_header(
+            "图 3D(右)：各文献实测 Tmax (达峰时间, h) 与 t1/2 (半衰期, h) 对照图 (对数坐标)",
+            "汇总自 Pardi 2015 / Davies 2021 / Hassett 2019 / Messelodi 2026 → pk_bar_df & df_pk_routes (对应下方表 3.3)",
+        )
+        pk_bar_df = pd.DataFrame([
+            {"研究与途径": "Pardi 2015 · IV 静注 (FLuc)", "Tmax_h": 4.0, "半衰期_h": 6.8, "途径类别": "IV 静注对照", "备注": "Cmax最高, 2–3d衰减完毕"},
+            {"研究与途径": "Pardi 2015 · IM 肌注 (FLuc)", "Tmax_h": 6.0, "半衰期_h": 16.5, "途径类别": "IM 肌肉注射", "备注": "持续7–9d, AUC=2.3x SC"},
+            {"研究与途径": "Pardi 2015 · ID 皮内 (FLuc)", "Tmax_h": 6.0, "半衰期_h": 22.8, "途径类别": "ID 皮内对照", "备注": "持续8–10d, 半衰期最长"},
+            {"研究与途径": "Pardi 2015 · SC 皮下 (FLuc)", "Tmax_h": 8.0, "半衰期_h": 18.2, "途径类别": "SC 皮下注射", "备注": "达峰平缓(8h), 持续6–7d"},
+            {"研究与途径": "Davies 2021 · IV 静注 (hFGF21)", "Tmax_h": 4.0, "半衰期_h": 6.0, "途径类别": "IV 静注对照", "备注": "97.6%肝脏表达"},
+            {"研究与途径": "Davies 2021 · SC 皮下 (hFGF21)", "Tmax_h": 8.0, "半衰期_h": 24.0, "途径类别": "SC 皮下注射", "备注": "99%皮下+淋巴结, AUC提3.8x"},
+            {"研究与途径": "Hassett 2019 · IM 肌注 (NHP IgG)", "Tmax_h": 24.0, "半衰期_h": 168.0, "途径类别": "IM 肌肉注射", "备注": "SM-102 Cmax=3x MC3"},
+            {"研究与途径": "Messelodi 2026 · IV 静注 (NHP mAb)", "Tmax_h": 48.0, "半衰期_h": 396.0, "途径类别": "IV 静注对照", "备注": "Cmax高但伴ALT/补体升高"},
+            {"研究与途径": "Messelodi 2026 · IM 肌注 (NHP mAb)", "Tmax_h": 144.0, "半衰期_h": 456.0, "途径类别": "IM 肌肉注射", "备注": "Tmax延长3x(6d), Cmax降4–14.6x"},
+        ])
+        fig_3d_r = go.Figure()
+        fig_3d_r.add_trace(
+            go.Bar(
+                y=pk_bar_df["研究与途径"],
+                x=pk_bar_df["Tmax_h"],
+                name="实测达峰时间 Tmax (h)",
+                orientation="h",
+                marker=dict(color="#10b981"),
+                text=pk_bar_df["Tmax_h"].map(lambda v: f"Tmax={v:.0f}h"),
+                textposition="outside",
+                cliponaxis=False,
+                textfont=dict(size=9.5, color="#34d399"),
             )
         )
-        apply_dark_layout(fig_scat, height=380)
-        show_plotly_chart(fig_scat)
-        render_interpretation(
-            "<b>【图表作用】</b>展示 20% 独立留出测试集（未参与训练）上文献实测值（横轴）与树模型预测值（纵轴）的对应分布。<br>"
-            "<b>【客观读图方式】</b>绿色虚线为 <code>y = x</code> 相等线，点偏离虚线的垂直距离即为该样本的预测误差。<br>"
-            "<b>【辅助皮下 (SC) 配方选型用法】</b>用于评估上方 Tree-SHAP 归因结论的置信度：当测试集秩相关系数 <code>ρ</code> 与决定系数 <code>R²</code> 较高时，对应终点的 SHAP 特征排序更具参考价值。"
+        fig_3d_r.add_trace(
+            go.Bar(
+                y=pk_bar_df["研究与途径"],
+                x=pk_bar_df["半衰期_h"],
+                name="实测消除/翻译半衰期 t1/2 (h)",
+                orientation="h",
+                marker=dict(color="#38bdf8"),
+                text=pk_bar_df["半衰期_h"].map(lambda v: f"t1/2={v:.1f}h"),
+                textposition="outside",
+                cliponaxis=False,
+                textfont=dict(size=9.5, color="#cbd5e1"),
+                hovertext=pk_bar_df["研究与途径"] + " | " + pk_bar_df["备注"],
+                hoverinfo="text",
+            )
         )
+        fig_3d_r.update_layout(
+            barmode="group",
+            xaxis_title="时间 (h, 对数坐标 log scale)",
+            yaxis_title="",
+        )
+        fig_3d_r.update_xaxes(type="log", range=[0.4, 3.6])
+        apply_dark_layout(fig_3d_r, height=460, bottom_margin=120, top_margin=20, left_margin=10, right_margin=35, legend_y=-0.22)
+        st.plotly_chart(fig_3d_r, use_container_width=True, theme=None)
 
-    with col_t3_b2:
-        st.markdown("##### 📊 四个非空实测终点的树模型留出集评估指标汇总")
-        st.dataframe(empirical_metrics_df, use_container_width=True, hide_index=True)
-        st.markdown("##### 📋 当前终点单变量 Spearman 秩相关统计明细表")
-        st.dataframe(univariate_dict[ep_key].head(10), use_container_width=True, hide_index=True)
-        render_interpretation(
-            "<b>【表格作用】</b>上表列出 4 个实测终点的非空总样本数 <code>n</code>、留出集样本数 <code>n_test</code>、Spearman <code>ρ</code>、<code>R²</code>、<code>MAE</code> 与 <code>RMSE</code>；下表列出当前终点的单变量相关系数与 <code>p-value</code>。<br>"
-            "<b>【辅助皮下 (SC) 配方选型用法】</b>通过核查 <code>非空配对样本数 (n)</code> 与 <code>p-value</code>（如 <code>p &lt; 0.05</code>），排除小样本偶然波动带来的伪相关特征。"
+    render_data_note(
+        "<b>图 3A–3D 体内表达与药代 (Tmax / Cmax / AUC) 对比摘要：</b><br>"
+        "• <b>同文献 SC vs IM 不同配方表达对比（图 3A）</b>：<code>SC</code> 最高 <code>#953 (38.5:17.6:41.2:2.75, 95.9 nm) = 4.40×10⁸ RLU</code>，同文献 <code>IM</code> 最高 <code>#990 (45:10:42.5:2.5, 87.6 nm) = 6.00×10⁷ RLU</code>（<code>SC</code> 最高值为 <code>IM</code> 的 <b>7.33 倍</b>）。<br>"
+        "• <b>SC vs IM 实测 Tmax / Cmax / AUC 规律（图 3D）</b>：固定 <code>50:10:38.5:1.5 (~80 nm)</code> 时，<code>SC Tmax = 8.0 h</code>、<code>t1/2 = 18.2 h</code>；<code>IM Tmax = 6.0 h</code>、<code>t1/2 = 16.5 h</code>；在 NHP 分泌型单抗模型 (<code>Messelodi 2026</code>) 中，局部注射使血清单抗 <code>Tmax</code> 从 <code>48–96 h</code> 延长至 <code>144 h (6 d)</code>，并将 <code>Cmax</code> 降低 <code>4.0–14.6 倍</code>。"
+    )
+
+    t3_sub1, t3_sub2, t3_sub3, t3_sub4 = st.tabs([
+        f"表 3.1: 图3A/3B 定量发光表 (n={len(df_atlas_sc_im_quant)})",
+        f"表 3.2: 图3C 肌注表达表 (n={len(df_im_active)})",
+        "表 3.3: 图3D PK参数对照表",
+        "表 3.4: 图3 数据源与检测方法表",
+    ])
+    with t3_sub1:
+        render_table_header(
+            f"表 3.1：图 3A & 3B 处理后定量生物发光明细审计表 (共 {len(df_atlas_sc_im_quant)} 条：SC 10 条 + IM 65 条)",
+            "原始数据集文件 data/raw/LNP_ATLAS.csv → 处理后表 bundle['df_atlas_sc_im_quant']",
         )
+        t3_q_audit = df_atlas_sc_im_quant.copy()
+        t3_q_audit.insert(0, "数据源文件", "data/raw/LNP_ATLAS.csv")
+        t3_q_audit.insert(1, "处理后表名", "df_atlas_sc_im_quant")
+        t3_q_audit.insert(
+            2,
+            "对应图表",
+            np.where(
+                t3_q_audit["publication_id"].astype(str).str.contains("s41587-019-0247-3", na=False),
+                "图3A, 图3B",
+                "图3B",
+            ),
+        )
+        t3_q_disp = t3_q_audit[
+            [
+                "数据源文件",
+                "处理后表名",
+                "对应图表",
+                "record_id",
+                "route",
+                "cohort_label",
+                "ionizable_lipid",
+                "helper_lipid",
+                "peg_lipid",
+                "molar_ratio_str",
+                "size_nm_obs",
+                "pdi_obs",
+                "ee_pct_obs",
+                "invivo_val",
+                "log10_invivo_val",
+                "unit_label",
+                "publication_id",
+            ]
+        ].rename(columns={
+            "record_id": "记录编号",
+            "route": "途径",
+            "cohort_label": "文献队列",
+            "ionizable_lipid": "IL名称",
+            "helper_lipid": "HL名称",
+            "peg_lipid": "PEG名称",
+            "molar_ratio_str": "摩尔比(IL:HL:Chol:PEG)",
+            "size_nm_obs": "Size(nm)",
+            "pdi_obs": "PDI",
+            "ee_pct_obs": "EE(%)",
+            "invivo_val": "实测发光值",
+            "log10_invivo_val": "log10(发光值)",
+            "unit_label": "单位与剂量",
+            "publication_id": "文献DOI",
+        })
+        st.dataframe(t3_q_disp, use_container_width=True, hide_index=True)
+        st.download_button(
+            label=f"📥 导出表 3.1 定量发光审计表 ({len(t3_q_disp)} 条, CSV)",
+            data=t3_q_disp.to_csv(index=False).encode("utf-8-sig"),
+            file_name="tab3_fig3ab_atlas_luminescence_audit.csv",
+            mime="text/csv",
+        )
+    with t3_sub2:
+        render_table_header(
+            f"表 3.2：图 3C(左/右) 处理后肌注体内表达明细审计表 (共 {len(im_readout_df)} 条，含 Witten 跨库互补原始表达值与酯基/二硫键尾链)",
+            "原始数据集文件 data/raw/LNPDB.csv + data/raw/WITTEN_NATBIOTECH_2024.csv → 处理后表 df_im_active",
+        )
+        t3_im_audit = im_readout_df.copy()
+        t3_im_audit.insert(
+            0,
+            "数据源文件",
+            np.where(
+                t3_im_audit["dataset_source"].str.contains("WITTEN", na=False),
+                "data/raw/WITTEN_NATBIOTECH_2024.csv",
+                np.where(
+                    t3_im_audit["witten_unnormalized_delivery"].notna(),
+                    "data/raw/LNPDB.csv ⊕ WITTEN_NATBIOTECH_2024.csv",
+                    "data/raw/LNPDB.csv",
+                ),
+            ),
+        )
+        t3_im_audit.insert(1, "处理后表名", "df_im_active")
+        t3_im_audit.insert(
+            2,
+            "对应图表",
+            np.where(
+                t3_im_audit["publication_id"] == "PMID:40131321",
+                "图3C(左), 图3C(右)",
+                "图3C(左)",
+            ),
+        )
+        t3_im_disp = t3_im_audit[
+            [
+                "数据源文件",
+                "处理后表名",
+                "对应图表",
+                "LNP_ID",
+                "Cargo_type",
+                "Route_of_administration",
+                "Model_type",
+                "IL_name",
+                "HL_name",
+                "PEG_name",
+                "molar_ratio_str",
+                "检测指标类别",
+                "Experiment_value",
+                "witten_unnormalized_delivery",
+                "witten_ester_tail",
+                "witten_disulfide_tail",
+                "publication_id",
+            ]
+        ].rename(columns={
+            "LNP_ID": "记录编号",
+            "Cargo_type": "载荷",
+            "Route_of_administration": "途径",
+            "Model_type": "模型",
+            "IL_name": "IL名称",
+            "HL_name": "HL名称",
+            "PEG_name": "PEG名称(Chol为第3组分)",
+            "molar_ratio_str": "摩尔比(IL:HL:Chol:PEG)",
+            "Experiment_value": "归一化表达值",
+            "witten_unnormalized_delivery": "Witten原始未归一化表达值",
+            "witten_ester_tail": "酯基尾链(Ester)",
+            "witten_disulfide_tail": "二硫键尾链(Disulfide)",
+            "publication_id": "文献PMID/DOI",
+        })
+        st.dataframe(t3_im_disp, use_container_width=True, hide_index=True)
+        st.download_button(
+            label=f"📥 导出表 3.2 肌注体内表达审计表 ({len(t3_im_disp)} 条, CSV)",
+            data=t3_im_disp.to_csv(index=False).encode("utf-8-sig"),
+            file_name="tab3_fig3c_lnpdb_witten_expression_audit.csv",
+            mime="text/csv",
+        )
+    with t3_sub3:
+        render_table_header(
+            "表 3.3A：图 3D(右) 直接绑定的实测 Tmax 与半衰期数值表 (pk_bar_df)",
+            "汇总自 Pardi 2015 (PMID:26359150)、Davies 2021 (PMID:33868782)、Hassett 2019 (PMID:30785039)、Messelodi 2026 (PMID:41693165)",
+        )
+        st.dataframe(pk_bar_df, use_container_width=True, hide_index=True)
+        render_table_header(
+            "表 3.3B：6 项四组分 (>0) · mRNA · In Vivo 药代动力学 (Tmax / Cmax / AUC) 完整文献对照表",
+            "处理后表 bundle['df_pk_routes']",
+        )
+        st.dataframe(df_pk_routes, use_container_width=True, hide_index=True)
+    with t3_sub4:
+        render_table_header(
+            "表 3.4A：图 3A–3D 数据集与处理后表映射清单",
+            "明确列出模块 3 各图表对应的原始文件、处理后表名与样本数",
+        )
+        tab3_map_df = pd.DataFrame([
+            {
+                "图表编号": "图 3A (同文献 SC vs IM 各配方发光条形图)",
+                "原始文件": "data/raw/LNP_ATLAS.csv",
+                "处理后表名": "miao_grp (源自 df_atlas_sc_im_quant)",
+                "筛选条件": "publication_id 包含 10.1038/s41587-019-0247-3 (Miao 2019)，按 (途径, IL, 摩尔比) 聚合",
+                "样本数": "43 条原始记录 (SC 10 + IM 33)，聚合为 25 个独立配方组",
+            },
+            {
+                "图表编号": "图 3B (SC vs IM 体内发光 vs 粒径散点图)",
+                "原始文件": "data/raw/LNP_ATLAS.csv",
+                "处理后表名": "df_atlas_sc_im_quant",
+                "筛选条件": "route ∈ {SC, IM} 且含定量体内发光值 (RLU 或 Flux p/s)",
+                "样本数": "75 条 (SC 10 + IM 65)",
+            },
+            {
+                "图表编号": "图 3C(左) (LNPDB + Witten IM 表达箱线图)",
+                "原始文件": "data/raw/LNPDB.csv ⊕ WITTEN_NATBIOTECH_2024.csv",
+                "处理后表名": "df_im_active",
+                "筛选条件": "四组分均 > 0、载荷=mRNA、In Vivo、Route=IM（含 383 条跨库互补原始表达与尾链）",
+                "样本数": f"{len(df_im_active)} 条 (LNPDB {len(df_im_active)-18} + Witten 18)",
+            },
+            {
+                "图表编号": "图 3C(右) (8 种 PEG-脂质体内 hEPO 对比)",
+                "原始文件": "data/raw/LNPDB.csv",
+                "处理后表名": "peg8_df (df_im_mrna_invivo 子集)",
+                "筛选条件": "publication_id == 'PMID:40131321' (40:30:28.5:1.5, OF-02/DOPE/Chol/PEG)",
+                "样本数": "8 条 (LNP_0019017–LNP_0019024)",
+            },
+            {
+                "图表编号": "图 3D(左/右) (0–168h 发光曲线与 Tmax/半衰期对比)",
+                "原始文件": "PEER_REVIEWED_PK_LN_DOE_2015_2026.csv + LNP_ATLAS.csv (#63, #1020–#1025)",
+                "处理后表名": "pk_curves, pk_bar_df, df_pk_routes",
+                "筛选条件": "四组分 (>0) · mRNA · In Vivo 报道明确 Tmax / Cmax / t1/2 / AUC 的研究",
+                "样本数": "9 组跨给药途径 PK 实测队列",
+            },
+        ])
+        st.dataframe(tab3_map_df, use_container_width=True, hide_index=True)
+        render_table_header(
+            "表 3.4B：动物体内 mRNA 表达量 3 类检测指标对照表",
+            "处理后表 bundle['df_assay_methods']",
+        )
+        st.dataframe(df_assay_methods, use_container_width=True, hide_index=True)
 
 # ==============================================================================
-# TAB 4: EMPIRICAL PARETO FRONT & TIER 1 / TIER 2 SC mRNA SCREENING
+# TAB 4: FULL AUDIT TRAIL, 7-GATE QC, DEDUPLICATION & DATA LINEAGE MASTER TABLE
 # ==============================================================================
 with tab4:
-    st.markdown("##### 🧭 基于两大公开数据集实测证据的皮下注射 (SC) mRNA-LNP 分层对照方案表")
-    tier_df = pd.DataFrame([
-        {
-            "方案层级": "数据集实测分位基准框 (Empirical Quantiles)",
-            "核心操作与处方配比 (IL : HL : Chol : PEG)": "数据集 P25–P75 核心区 35.0–50.0 : 10.0–23.8 : 34.9–46.5 : 1.5–2.5 mol% | P5–P95 区间 23.8–50.0 : 6.3–38.0 : 10.0–51.1 : 1.0–10.0 mol%",
-            "数据集实测统计表现": "三维同时落入 P25–P75 核心区的记录共 9,208 条 (占 59.4%)，落入 P5–P95 区间共 13,668 条 (占 88.1%)",
-            "对应数据集实测记录与文献依据": "LNP_ATLAS.csv (978条) + LNPDB.csv (14,535条) 共 15,513 条实测分位数",
-        },
-        {
-            "方案层级": "基线锚点 (IM / IV Baseline)",
-            "核心操作与处方配比 (IL : HL : Chol : PEG)": "SM-102 + DSPC + Chol + DMG-PEG2000 (50 : 10 : 38.5 : 1.5) 或 ALC-0315 + DSPC + Chol + ALC-0159 (46.3 : 9.4 : 42.7 : 1.6)",
-            "数据集实测统计表现": "ATLAS #854 (SM-102 IM) 实测 85.0 nm (PDI 0.14)；#856 (ALC-0315 IM) 实测 88.0 nm (PDI 0.13)；#509 (SM-102 IV) 实测 71.5 nm (EE 92.3%)",
-            "对应数据集实测记录与文献依据": "LNP_ATLAS #854/#856 (DOI:10.1038/s41467-024-50093-7)、#509 (DOI:10.34133/bmr.0017)、LNPDB #14745",
-        },
-        {
-            "方案层级": "Tier 1 (工艺与 PEG 摩尔比微调：不换脂质种类)",
-            "核心操作与处方配比 (IL : HL : Chol : PEG)": "固定基准脂质种类，采用微流控混匀并将 DMG-PEG2000 控制在 1.5%–2.75%（如 50:10:38.5:1.5 或 35:16:46.5:2.5）",
-            "数据集实测统计表现": "#863 微流控 (70.0 nm) 比 #862 手工 (183.3 nm) HepG2 表达高 9.36 倍；#773 (35:16:46.5:2.5) 实测 71.0 nm、PDI=0.05、EE=96.0%；PMID:39875076 显示 PEG≥3% 时表达中位数跌为负值 (-0.55)",
-            "对应数据集实测记录与文献依据": "LNP_ATLAS #862 vs #863 (DOI:10.1016/j.jconrel.2025.01.071)、#773 (DOI:10.1016/j.ijpharm.2023.123050)、LNPDB PMID:39875076",
-        },
-        {
-            "方案层级": "Tier 2A (PEG 种类替换：C14/C8 vs C18)",
-            "核心操作与处方配比 (IL : HL : Chol : PEG)": "在固定配比下，对比 ALC-0159 / C8-Ceramide-PEG2000 / DMG-PEG2000 / DMPE-PEG2000 vs DSPE-PEG2000 / DSG-PEG2000",
-            "数据集实测统计表现": "小鼠 SC 体内 #867/#872 (C8-Ceramide-PEG, 70.6/80.0 nm) 富集于注射部位与淋巴结且 Anti-PEG IgM 极低，而 #870/#874 (DSPE-PEG, 92.8/111.2 nm) 体内表达垫底且 IgM 最高；体外 #864/#869 比 #866/#870 高 20.57 与 49.25 倍",
-            "对应数据集实测记录与文献依据": "LNP_ATLAS #863–#874 (DOI:10.1016/j.jconrel.2025.01.071)、#509 vs #510 (DOI:10.34133/bmr.0017)、LNPDB #19017–#19024",
-        },
-        {
-            "方案层级": "Tier 2B (辅助磷脂 DOPE vs DSPC 替换)",
-            "核心操作与处方配比 (IL : HL : Chol : PEG)": "对比 DSPC 处方 (50:10:38.5:1.5) vs DOPE 处方 (50:10:38.5:1.5 或 38.5:17.6:41.2:2.75 / 35:16:46.5:2.5)",
-            "数据集实测统计表现": "LNPDB #14746 (SM-102+DOPE) 小鼠局部给药体内表达为 #14745 (SM-102+DSPC) 的 1.25 倍；ATLAS #949 (DOPE 17.6%, SC 99.9 nm, EE 77%) 引流淋巴结富集且实测 CTL 杀伤 53.3%",
-            "对应数据集实测记录与文献依据": "LNPDB #14745 vs #14746 (PMID:39502027)、LNP_ATLAS #949–#957 (DOI:10.1038/s41587-019-0247-3)",
-        },
+    t4_sub0a, t4_sub0b, t4_sub1, t4_sub2, t4_sub3 = st.tabs([
+        "表 4.0A: 全站图表与数据血缘总表",
+        "表 4.0B: 7重科学质检与跨库去重表",
+        "表 4.1: LNP_ATLAS 体内实测明细表",
+        f"表 4.2: LNPDB + Witten 肌注明细表 (n={len(df_im_active)})",
+        f"表 4.3: 跨库正交 DoE 与 LNP_HSC_ATLAS 明细表 (n={len(df_doe_40131321) + len(df_hsc_atlas)})",
     ])
-    st.dataframe(tier_df, use_container_width=True, hide_index=True)
 
-    c_f0, c_f1, c_f2, c_f3, c_f4, c_f5 = st.columns([0.95, 1.25, 0.9, 0.9, 0.9, 0.9])
-    with c_f0:
-        sel_cargos = st.multiselect(
-            "核酸载荷 (target_type)：",
-            options=["mRNA", "mRNA, siRNA", "siRNA", "DNA", "ASO", "protein", "empty"],
-            default=["mRNA", "mRNA, siRNA"],
+    with t4_sub0a:
+        render_table_header(
+            f"表 4.0A-1：全站图表与数据血缘总表 (Data Lineage Master Table, 共 {len(df_master_lineage)} 项)",
+            "明确绑定每个图表/表格的 raw_csv_file、processed_df_name、过滤条件与真实非空样本数 n",
         )
-    with c_f1:
-        sel_routes = st.multiselect(
-            "给药途径筛选 (LNP_ATLAS)：",
-            options=["Subcutaneous", "Intramuscular", "Intradermal", "Intravenous", "Inhaled / Intranasal", "In Vitro", "Other / Unspecified"],
-            default=["Subcutaneous", "Intramuscular", "Intradermal"],
+        st.dataframe(df_master_lineage, use_container_width=True, hide_index=True)
+        st.download_button(
+            label="📥 导出表 4.0A 全站数据血缘总表 (CSV)",
+            data=df_master_lineage.to_csv(index=False).encode("utf-8-sig"),
+            file_name="tab4_master_data_lineage.csv",
+            mime="text/csv",
         )
-    with c_f2:
-        max_size_cut = st.slider("实测粒径上限 Size (nm) ≤", min_value=50.0, max_value=180.0, value=100.0, step=5.0)
-    with c_f3:
-        min_ee_cut = st.slider("实测包封率下限 EE (%) ≥", min_value=50.0, max_value=95.0, value=75.0, step=5.0)
-    with c_f4:
-        max_pdi_cut = st.slider("实测 PDI 上限 ≤", min_value=0.08, max_value=0.40, value=0.20, step=0.02)
-    with c_f5:
-        strict_non_null = st.checkbox("仅保留三项均非空记录", value=False)
-        focus_core_range = st.checkbox("聚焦核心坐标区 (防离群点挤压)", value=True)
-
-    base_mask = df_atlas["route"].isin(sel_routes) & df_atlas["target_type"].isin(sel_cargos)
-    if strict_non_null:
-        filtered_atlas = df_atlas[
-            base_mask
-            & df_atlas["size_nm_obs"].notna()
-            & df_atlas["ee_pct_obs"].notna()
-            & df_atlas["pdi_obs"].notna()
-            & (df_atlas["size_nm_obs"] <= max_size_cut)
-            & (df_atlas["ee_pct_obs"] >= min_ee_cut)
-            & (df_atlas["pdi_obs"] <= max_pdi_cut)
-        ].copy()
-    else:
-        filtered_atlas = df_atlas[
-            base_mask
-            & df_atlas["size_nm_obs"].notna()
-            & (df_atlas["size_nm_obs"] <= max_size_cut)
-            & (df_atlas["ee_pct_obs"].isna() | (df_atlas["ee_pct_obs"] >= min_ee_cut))
-            & (df_atlas["pdi_obs"].isna() | (df_atlas["pdi_obs"] <= max_pdi_cut))
-        ].copy()
-    route_prio = {"Subcutaneous": 0, "Intradermal": 1, "Intramuscular": 2, "Intravenous": 3}
-    filtered_atlas["route_rank"] = filtered_atlas["route"].map(route_prio).fillna(9)
-    filtered_atlas = filtered_atlas.sort_values(["route_rank", "size_nm_obs", "ee_pct_obs"], ascending=[True, True, False]).reset_index(drop=True)
-
-    col_t4_left, col_t4_right = st.columns([1.08, 1.02])
-
-    with col_t4_left:
-        plot_ee_df = df_atlas[base_mask & df_atlas["size_nm_obs"].notna() & df_atlas["ee_pct_obs"].notna()].copy()
-        if strict_non_null:
-            plot_ee_df = plot_ee_df[plot_ee_df["pdi_obs"].notna()].copy()
-
-        def classify_qc_status(row):
-            sz_ok = row["size_nm_obs"] <= max_size_cut
-            ee_ok = row["ee_pct_obs"] >= min_ee_cut
-            if not (sz_ok and ee_ok):
-                return "Size或EE未达标"
-            if pd.isna(row["pdi_obs"]):
-                return "Size+EE达标 (未测PDI)"
-            if row["pdi_obs"] <= max_pdi_cut:
-                return "三项实测均达标 (Size+EE+PDI)"
-            return f"Size+EE达标但PDI超标 (>{max_pdi_cut:.2f})"
-
-        plot_ee_df["质控状态 (含PDI)"] = plot_ee_df.apply(classify_qc_status, axis=1)
-
-        # Compute non-dominated Empirical Pareto Front (minimizing Size_nm, maximizing EE_pct, subject to PDI <= max_pdi_cut)
-        pdi_valid_pool = plot_ee_df[plot_ee_df["pdi_obs"].isna() | (plot_ee_df["pdi_obs"] <= max_pdi_cut)].copy()
-        pareto_rows = []
-        for idx_i, r_i in pdi_valid_pool.iterrows():
-            dom = False
-            for idx_j, r_j in pdi_valid_pool.iterrows():
-                if idx_i == idx_j:
-                    continue
-                if (r_j["size_nm_obs"] <= r_i["size_nm_obs"] and r_j["ee_pct_obs"] >= r_i["ee_pct_obs"]) and (
-                    r_j["size_nm_obs"] < r_i["size_nm_obs"] or r_j["ee_pct_obs"] > r_i["ee_pct_obs"]
-                ):
-                    dom = True
-                    break
-            if not dom:
-                pareto_rows.append(r_i)
-        pareto_df = pd.DataFrame(pareto_rows).sort_values("size_nm_obs") if len(pareto_rows) > 0 else pd.DataFrame()
-
-        fig_sc_screen = px.scatter(
-            plot_ee_df,
-            x="size_nm_obs",
-            y="ee_pct_obs",
-            color="质控状态 (含PDI)",
-            color_discrete_map={
-                "三项实测均达标 (Size+EE+PDI)": "#10b981",
-                "Size+EE达标 (未测PDI)": "#38bdf8",
-                f"Size+EE达标但PDI超标 (>{max_pdi_cut:.2f})": "#f59e0b",
-                "Size或EE未达标": "#64748b",
-            },
-            hover_data=["record_id", "route", "target_type", "ionizable_lipid", "helper_lipid", "peg_lipid", "molar_ratio_str", "pdi_obs", "publication_id"],
-            title=f"实测多目标帕累托前沿 (Pareto Front)：粒径 vs 包封率 vs PDI (当前达标: {len(filtered_atlas)} 条)",
-            labels={"size_nm_obs": "实测粒径 Size (nm) [越小越利好淋巴引流]", "ee_pct_obs": "实测包封率 EE (%) [越高越利好mRNA保护]"},
+        render_table_header(
+            f"表 4.0A-2：data/raw/ 核心与拓展公开数据集注册表 (DATASET_METADATA_REGISTRY.csv, 共 {len(df_metadata_registry)} 个有效文件；已删除 2 个纯体外 CSV)",
+            "data/raw/DATASET_METADATA_REGISTRY.csv → 记录原始总行数、7重质检通过数、途径覆盖与检测模态",
         )
-        fig_sc_screen.update_traces(marker=dict(size=9.5, opacity=0.88, line=dict(width=1, color="#0f172a")))
+        st.dataframe(df_metadata_registry, use_container_width=True, hide_index=True)
 
-        if len(pareto_df) > 0:
-            pareto_labels = [
-                f"#{int(r['lnp_id_num'])} (PEG {r['peg_mol_pct']:.1f}%)" if i != 2 else ""
-                for i, (_, r) in enumerate(pareto_df.iterrows())
-            ]
-            fig_sc_screen.add_trace(
-                go.Scatter(
-                    x=pareto_df["size_nm_obs"],
-                    y=pareto_df["ee_pct_obs"],
-                    mode="lines+markers+text",
-                    name="跨处方帕累托前沿 (Pareto Front)",
-                    line=dict(color="#ef4444", width=2.6),
-                    marker=dict(size=12, color="#ef4444", symbol="star", line=dict(width=1.2, color="#ffffff")),
-                    text=pareto_labels,
-                    textposition="top left",
-                    textfont=dict(size=10, color="#fca5a5"),
-                    hovertext="<b>帕累托最优实测点: " + pareto_df["record_id"] + "</b><br>配比 (IL:HL:Chol:PEG): " + pareto_df["molar_ratio_str"],
-                    hoverinfo="text",
-                )
-            )
-
-        # Highlight real single-variable PEG-gradient series (ATLAS_756 -> 762, DOI: 10.1016/j.ijpharm.2023.123050)
-        collapse_ids = ["ATLAS_756", "ATLAS_757", "ATLAS_758", "ATLAS_759", "ATLAS_760", "ATLAS_761", "ATLAS_762"]
-        col_df = plot_ee_df[plot_ee_df["record_id"].isin(collapse_ids)].sort_values("peg_mol_pct", ascending=True)
-        if len(col_df) >= 3:
-            col_labels = (
-                "#"
-                + col_df["lnp_id_num"].astype(str)
-                + " (PEG "
-                + col_df["peg_mol_pct"].round(1).astype(str)
-                + "%, EE "
-                + col_df["ee_pct_obs"].round(0).astype(int).astype(str)
-                + "%)"
-            )
-            pos_list = ["bottom right", "top right", "middle right", "middle right", "middle right", "middle left", "bottom left"][: len(col_df)]
-            fig_sc_screen.add_trace(
-                go.Scatter(
-                    x=col_df["size_nm_obs"],
-                    y=col_df["ee_pct_obs"],
-                    mode="lines+markers+text",
-                    name="↙ 单变量上调 PEG 轨迹 (#756→#762: PEG 1.5%→33.7%)",
-                    line=dict(color="#f59e0b", width=2.5, dash="dot"),
-                    marker=dict(size=11, color="#f59e0b", symbol="arrow", angleref="previous"),
-                    text=col_labels,
-                    textposition=pos_list,
-                    textfont=dict(size=9.5, color="#fcd34d"),
-                    hovertext=(
-                        "<b>受控 PEG 梯度实验 (" + col_df["record_id"] + ")</b>"
-                        + "<br>原始配比 (IL:HL:Chol:PEG): " + col_df["raw_ratio_str"]
-                        + "<br>归一化摩尔比: " + col_df["molar_ratio_str"]
-                        + "<br>实测 Size=" + col_df["size_nm_obs"].round(1).astype(str)
-                        + " nm | EE=" + col_df["ee_pct_obs"].round(1).astype(str)
-                        + "% | PDI=" + col_df["pdi_obs"].astype(str)
-                    ),
-                    hoverinfo="text",
-                )
-            )
-
-        fig_sc_screen.add_vline(x=max_size_cut, line_dash="dash", line_color="#10b981", annotation_text=f"粒径上限 {max_size_cut:.0f} nm", annotation_font_color="#34d399")
-        fig_sc_screen.add_hline(y=min_ee_cut, line_dash="dash", line_color="#38bdf8", annotation_text=f"EE 下限 {min_ee_cut:.0f}%", annotation_font_color="#38bdf8")
-        if focus_core_range:
-            fig_sc_screen.update_xaxes(range=[45, 152])
-        apply_dark_layout(fig_sc_screen, height=545)
-        show_plotly_chart(fig_sc_screen)
-        render_interpretation(
-            "<b>【图表作用】</b>展示真实湿实验记录在 <code>横轴：实测粒径 Size (nm)</code> 与 <code>纵轴：实测包封率 EE (%)</code> 平面上的<b>跨处方帕累托最优包络边界（红色星标实线）</b>与<b>单变量上调 PEG 轨迹（橙色箭头点线）</b>（默认开启 <code>聚焦核心坐标区 [45–152 nm]</code> 防止个别 <code>259.6 nm</code> 失败离群点压缩画布，取消勾选可看全范围）。<br>"
-            "<b>【客观读图方式（用实测数据回答：若继续提高 PEG &gt; 9.2%，效果会不会反弹？）】</b><br>"
-            "• <b>1. <code>PEG &gt; 9.2%</code>（<code>13.2% → 20.2% → 33.7%</code>）时的真实实测走势</b>：顺着橙色箭头 <code>↙</code> 从右上角 <code>#756 (PEG 1.5%, EE 96%)</code> 往下读，经过 <code>#759 (PEG 9.2%, Size 78 nm, EE 42%)</code> 后，继续提高 <code>DMG-PEG2000</code> 至 <b><code>#760 (PEG 13.2%) → #761 (PEG 20.2%) → #762 (PEG 33.7%)</code></b>，实测包封率<b>没有任何反弹，而是继续单调暴跌至 <code>26% → 18% → 10%</code></b>（同文献 DOPE 组 <code>#766→#769</code> 在 <code>PEG 9.2%→13.2%→20.2%→33.7%</code> 下同样从 <code>45%</code> 单调跌至 <code>29% → 19% → 10%</code>，见 Tab 2 右下角全梯度图）。<br>"
-            "• <b>2. 为什么 <code>#758 (PEG 4.8%)</code> 的 EE 跌至 <code>76%</code>，而红色帕累托线上的 <code>#775/#776 (PEG 4.9%)</code> 却保持 <code>EE = 94%–95%</code>？</b>因为 <code>#773–#776</code> 将前三组分改为高胆固醇/高 DSPC 配比（<code>35 : 16 : 46.5 : X</code>，<code>Chol=45.4%, DSPC=15.6%</code>），利用胆固醇与饱和磷脂的刚性稳膜作用（同文献 <code>#770 [Chol 7.1%, EE 19%]</code> vs <code>#771 [Chol 60.6%, EE 95%]</code> 实测验证）抵消了 <code>4.9% PEG</code> 的渗漏效应。<br>"
-            "<b>【辅助皮下 (SC) 配方选型用法】</b>若保持常规 <code>50:10:38.5</code> 骨架，<code>PEG</code> 不宜超过 <code>3.0%</code>（<code>#757</code>）；若需将粒径压至 <code>54–71 nm</code> 且保持 <code>EE ≥ 94%</code>，应参考红色帕累托拐点 <code>#773 / #776</code> 同步提高胆固醇与 DSPC 比例（<code>35 : 16 : 46.5 : 2.5–4.9</code>）。"
+    with t4_sub0b:
+        render_table_header(
+            "表 4.0B-1：新数据集入库 7 重科学质检关卡 (7-Gate Ingestion & QC Pipeline) 逐级审计表",
+            "bundle['df_7gate_audit'] → 严禁未经清洗直接拼接，缺失值一律保留 NaN，零插补",
         )
-
-    with col_t4_right:
-        right_mode = st.radio(
-            "右图实测数据视角切换：",
-            options=[
-                "LNP_ATLAS 实测散点：PEG% × IL% 平面上的实测粒径与正反例分布 (无插值)",
-                "LNPDB 局部间质给药相对于 SM-102 (Spikevax=1.0) 实测体内表达 Top 14",
-            ],
-            horizontal=True,
+        st.dataframe(df_7gate_audit, use_container_width=True, hide_index=True)
+        render_table_header(
+            "表 4.0B-2：Gate 6 跨库复合指纹去重与互补字段合并审计表 (Cross-Dataset Deduplication & Enrichment)",
+            "bundle['df_gate6_dedup_audit'] → 基于 (DOI/PMID, IL_SMILES, HL, PEG, 四组分摩尔比, Route, Animal, Readout) 去重，严禁重复计数 n",
         )
-        if "PEG% × IL%" in right_mode:
-            # 100% raw measured points from LNP_ATLAS (zero interpolation, zero synthetic composite score)
-            mrna_local_pts = df_atlas[
-                df_atlas["target_type"].str.contains("mRNA", na=False)
-                & df_atlas["route"].isin(sel_routes)
-                & df_atlas["size_nm_obs"].notna()
-                & df_atlas["peg_mol_pct"].notna()
-                & df_atlas["il_mol_pct"].notna()
-            ].copy()
-            mrna_local_pts["is_pass"] = (
-                (mrna_local_pts["size_nm_obs"] <= max_size_cut)
-                & (mrna_local_pts["pdi_obs"].isna() | (mrna_local_pts["pdi_obs"] <= max_pdi_cut))
-                & (mrna_local_pts["ee_pct_obs"].isna() | (mrna_local_pts["ee_pct_obs"] >= min_ee_cut))
-            )
-            pass_pts = mrna_local_pts[mrna_local_pts["is_pass"]]
-            fail_pts = mrna_local_pts[~mrna_local_pts["is_pass"]]
+        st.dataframe(df_gate6_dedup_audit, use_container_width=True, hide_index=True)
 
-            fig_surf = go.Figure()
-            if len(pass_pts) > 0:
-                box_x0 = float(pass_pts["peg_mol_pct"].min())
-                box_x1 = float(pass_pts["peg_mol_pct"].max())
-                box_y0 = float(pass_pts["il_mol_pct"].min())
-                box_y1 = float(pass_pts["il_mol_pct"].max())
-                fail_in_box_cnt = int((
-                    fail_pts["peg_mol_pct"].between(box_x0 - 1e-4, box_x1 + 1e-4)
-                    & fail_pts["il_mol_pct"].between(box_y0 - 1e-4, box_y1 + 1e-4)
-                ).sum())
-                # Exact empirical bounding box enclosing 100% of passing records (pass_pts)
-                fig_surf.add_shape(
-                    type="rect",
-                    x0=box_x0,
-                    x1=box_x1,
-                    y0=box_y0,
-                    y1=box_y1,
-                    line=dict(color="#10b981", width=2.2, dash="dash"),
-                    fillcolor="rgba(16, 185, 129, 0.08)",
-                )
-            else:
-                box_x0, box_x1, box_y0, box_y1, fail_in_box_cnt = 1.5, 4.88, 34.1, 50.0, 0
-
-            fig_surf.add_trace(
-                go.Scatter(
-                    x=fail_pts["peg_mol_pct"],
-                    y=fail_pts["il_mol_pct"],
-                    mode="markers",
-                    name=f"实测未达标反例 (n={len(fail_pts)}, 框内重叠 {fail_in_box_cnt} 条)",
-                    marker=dict(
-                        size=8.5,
-                        color=fail_pts["size_nm_obs"].clip(50, 180),
-                        colorscale="YlOrRd",
-                        cmin=50,
-                        cmax=180,
-                        symbol="x",
-                        opacity=0.85,
-                    ),
-                    hovertext=(
-                        "<b>实测未达标记录: " + fail_pts["record_id"] + "</b> (" + fail_pts["route"] + ")"
-                        + "<br>精确配比: " + fail_pts["molar_ratio_str"]
-                        + "<br>脂质: " + fail_pts["ionizable_lipid"].astype(str) + " / " + fail_pts["helper_lipid"].astype(str) + " / " + fail_pts["peg_lipid"].astype(str)
-                        + "<br>混匀工艺: " + fail_pts["mixing_method_label"]
-                        + "<br><b>原始实测值: Size=" + fail_pts["size_nm_obs"].round(1).astype(str) + " nm | PDI=" + fail_pts["pdi_obs"].astype(str) + " | EE=" + fail_pts["ee_pct_obs"].astype(str) + "%</b>"
-                    ),
-                    hoverinfo="text",
-                )
-            )
-            fig_surf.add_trace(
-                go.Scatter(
-                    x=pass_pts["peg_mol_pct"],
-                    y=pass_pts["il_mol_pct"],
-                    mode="markers",
-                    name=f"实测质控达标处方 (n={len(pass_pts)}, 包络框 PEG {box_x0:.2f}–{box_x1:.2f}%, IL {box_y0:.1f}–{box_y1:.1f}%)",
-                    marker=dict(
-                        size=11.5,
-                        color="#10b981",
-                        symbol="diamond",
-                        line=dict(width=1.8, color="#ffffff"),
-                    ),
-                    hovertext=(
-                        "<b>实测达标记录: " + pass_pts["record_id"] + "</b> (" + pass_pts["route"] + ")"
-                        + "<br>精确配比: " + pass_pts["molar_ratio_str"]
-                        + "<br>脂质: " + pass_pts["ionizable_lipid"].astype(str) + " / " + pass_pts["helper_lipid"].astype(str) + " / " + pass_pts["peg_lipid"].astype(str)
-                        + "<br>混匀工艺: " + pass_pts["mixing_method_label"]
-                        + "<br><b>原始实测值: Size=" + pass_pts["size_nm_obs"].round(1).astype(str) + " nm | PDI=" + pass_pts["pdi_obs"].astype(str) + " | EE=" + pass_pts["ee_pct_obs"].astype(str) + "%</b>"
-                    ),
-                    hoverinfo="text",
-                )
-            )
-            fig_surf.update_layout(
-                title=f"PEG 摩尔比 × IL 摩尔比原始实测分布与达标处方包络框 (n={len(mrna_local_pts)}，零插值)",
-                xaxis_title="第 4 组分 PEG-脂质实测摩尔比 (mol%)",
-                yaxis_title="第 1 组分可电离脂质 IL 实测摩尔比 (mol%)",
-            )
-            if focus_core_range:
-                fig_surf.update_xaxes(range=[0.2, 10.5])
-            apply_dark_layout(fig_surf, height=500)
-            show_plotly_chart(fig_surf)
-            render_interpretation(
-                "<b>【图表作用（100% 原始实测点，绿色虚线框为全部达标处方的精确 <code>[min, max]</code> 实测包络框）】</b><br>"
-                f"• <b>绿色虚线框定义</b>：直接取当前所有实测质控达标处方（🟢 绿色菱形，共 <b>{len(pass_pts)} 条</b>）在横纵轴上的真实最小-最大边界（<code>PEG: {box_x0:.2f}%–{box_x1:.2f}%</code>，<code>IL: {box_y0:.1f}%–{box_y1:.1f}%</code>），将全部达标绿色菱形完整包含在内（随上方筛选滑块实时重算，零主观硬编码）。<br>"
-                f"• <b>为什么落在绿色包络框内只是“必要条件”而非“框内皆可选”？</b>在该包络框范围内，除了 <b>{len(pass_pts)} 条实测达标处方（🟢 绿色菱形）</b>外，还同时存在 <b>{fail_in_box_cnt} 条实测未达标反例（❌ 彩色叉号，颜色代表实测粒径 nm）</b>！<br>"
-                "• <b>同在框内却失败的 4 类真实反例（鼠标悬停 ❌ 可查）</b>：① <b>混匀工艺用错</b>（<code>#862</code> 手工混合致粒径 <code>183.3 nm</code>，而同坐标微流控 <code>#863</code> 为 <code>70.0 nm</code>）；② <b>PEG 种类选错</b>（<code>#870/#874</code> 用了 C18 <code>DSPE-PEG2000</code> 致 <code>EE=60%</code> 或粒径 <code>111.2 nm</code>）；③ <b>其余两组分 <code>HL:Chol</code> 失衡</b>（<code>#978</code> 胆固醇仅 <code>19.8%</code> 致 <code>EE=41.3%, PDI=0.30</code>）；④ <b>可电离脂质结构不匹配</b>（<code>#466–#472</code> 粒径 <code>125–182 nm</code>）。"
-            )
+    with t4_sub1:
+        c_chk1, c_chk2 = st.columns(2)
+        show_all_atlas = c_chk1.checkbox("显示未达标记录（取消理化阈值过滤）", value=True)
+        include_iv_atlas = c_chk2.checkbox("同时包含 LNP_ATLAS 静脉注射 (IV, n=205) 对照记录", value=False)
+        if include_iv_atlas:
+            base_atlas_pool = df_atlas[df_atlas["route"].isin(["Subcutaneous", "Intramuscular", "Intravenous"])].copy()
         else:
-            fig_id_spk = px.bar(
-                df_lnpdb_spikevax.head(14).iloc[::-1],
-                x="Experiment_value",
-                y="LNP_ID",
-                color="HL_name",
-                orientation="h",
-                text="Experiment_value",
-                hover_data=["IL_name", "PEG_name", "il_mol_pct", "hl_mol_pct", "chol_mol_pct", "peg_mol_pct", "publication_id"],
-                title="LNPDB 局部间质给药 mRNA 相对于 SM-102 (Spikevax=1.0) 实测体内表达 Top 14",
-                labels={"Experiment_value": "相对于 SM-102 标准处方的体内表达倍数", "LNP_ID": "LNPDB 记录 ID", "HL_name": "辅助磷脂 (HL)"},
-            )
-            fig_id_spk.update_traces(texttemplate="%{text:.2f}x", textposition="outside", cliponaxis=False)
-            fig_id_spk.add_vline(x=1.0, line_dash="dash", line_color="#f59e0b", annotation_text="SM-102 基准 (1.0x)", annotation_font_color="#f59e0b")
-            apply_dark_layout(fig_id_spk, height=415)
-            fig_id_spk.update_layout(margin=dict(l=110, r=65, t=78, b=45))
-            show_plotly_chart(fig_id_spk)
-            render_interpretation(
-                "<b>【图表作用】</b>展示 <code>LNPDB</code>（<code>PMID: 39502027 & 29786478</code>）在局部间质给药下，以 <code>SM-102 + DSPC (50:10:38.5:1.5) = 1.00x</code> 为内参测得的体内 mRNA 蛋白表达比值排行。<br>"
-                "<b>【客观读图方式】</b>横轴为相对于 <code>SM-102 + DSPC</code> 基准处方的表达倍数（橙色虚线为 <code>1.0x</code>），颜色区分两种主流<b>辅助磷脂（Helper Lipid, HL）</b>：<br>"
-                "• <code>DSPC</code>（二硬脂酰磷脂酰胆碱）：含两条饱和 C18 硬脂酸链，分子呈圆柱形，倾向形成稳定层状双分子层（增强颗粒结构刚性与稳定性，为 Spikevax/Comirnaty 标准辅助脂质）；<br>"
-                "• <code>DOPE</code>（二油酰磷脂酰乙醇胺）：含两条不饱和顺式双键 C18 油酸链，分子呈圆锥形，酸化时倾向形成反六角相（<code>H<sub>II</sub></code>），可促进内体膜融合与 mRNA 胞内逃逸。<br>"
-                "<b>【辅助皮下 (SC) 配方选型用法】</b>用于比较同一可电离脂质搭配 <code>DOPE</code> 或 <code>DSPC</code> 时的局部体内表达差异（如 <code>LNP_014746 SM-102 + DOPE</code> 实测 <code>1.25x</code> vs <code>LNP_014745 SM-102 + DSPC</code> 实测 <code>1.00x</code>）。"
-            )
+            base_atlas_pool = df_atlas_sc_im.copy()
+        if not show_all_atlas:
+            table_atlas_src = base_atlas_pool[
+                (base_atlas_pool["size_nm_obs"] <= max_size_cut)
+                & (base_atlas_pool["pdi_obs"].isna() | (base_atlas_pool["pdi_obs"] <= max_pdi_cut))
+                & (base_atlas_pool["ee_pct_obs"].isna() | (base_atlas_pool["ee_pct_obs"] >= min_ee_cut))
+            ].copy()
+        else:
+            table_atlas_src = base_atlas_pool.copy()
+        table_atlas_src["raw_csv_file"] = "data/raw/LNP_ATLAS.csv"
+        table_atlas_src["processed_table"] = "df_atlas"
+        table_atlas_src["qc_status"] = np.where(
+            (table_atlas_src["size_nm_obs"] <= max_size_cut)
+            & (table_atlas_src["pdi_obs"].isna() | (table_atlas_src["pdi_obs"] <= max_pdi_cut))
+            & (table_atlas_src["ee_pct_obs"].isna() | (table_atlas_src["ee_pct_obs"] >= min_ee_cut)),
+            "达标",
+            "未达标",
+        )
 
-    st.markdown(f"##### 📋 表 4A：LNP_ATLAS 筛选出的实测理化达标皮下/局部注射 mRNA-LNP 配方表 (共 {len(filtered_atlas)} 条实测记录)")
-    disp_cols = [
-        "record_id",
-        "target_type",
-        "route",
-        "ionizable_lipid",
-        "helper_lipid",
-        "peg_lipid",
-        "molar_ratio_str",
-        "mixing_method_label",
-        "size_nm_obs",
-        "pdi_obs",
-        "ee_pct_obs",
-        "bioactivity_profile",
-        "publication_id",
-    ]
-    disp_df = filtered_atlas[disp_cols].rename(columns={
-        "record_id": "记录编号",
-        "target_type": "核酸载荷",
-        "route": "给药途径",
-        "ionizable_lipid": "可电离脂质 (IL)",
-        "helper_lipid": "辅助脂质 (HL)",
-        "peg_lipid": "PEG脂质",
-        "molar_ratio_str": "摩尔比 (IL:HL:Chol:PEG)",
-        "mixing_method_label": "混匀工艺",
-        "size_nm_obs": "实测粒径 (nm)",
-        "pdi_obs": "实测 PDI",
-        "ee_pct_obs": "实测包封率 EE (%)",
-        "bioactivity_profile": "原文实验结果描述",
-        "publication_id": "文献 DOI",
-    })
-    st.dataframe(disp_df, use_container_width=True, hide_index=True)
+        render_table_header(
+            f"表 4.1：LNP_ATLAS 动物体内实测记录筛选导出表 (当前显示 {len(table_atlas_src)} 条；SC 21 + IM 108 + IV 205)",
+            "原始数据集文件 data/raw/LNP_ATLAS.csv → 含 RDKit 分子描述符与 Gate 7 缓冲液/透析微环境上下文",
+        )
+        disp_cols = [
+            "raw_csv_file",
+            "processed_table",
+            "record_id",
+            "route",
+            "qc_status",
+            "ionizable_lipid",
+            "helper_lipid",
+            "sterol_lipid",
+            "peg_lipid",
+            "molar_ratio_str",
+            "mixing_method_label",
+            "dialysis_buffer_label",
+            "size_nm_obs",
+            "pdi_obs",
+            "ee_pct_obs",
+            "zeta_mv_obs",
+            "il_mw",
+            "il_logp",
+            "il_ester_count",
+            "il_disulfide_count",
+            "readout_modality",
+            "synthesis_info",
+            "bioactivity_profile",
+            "publication_id",
+        ]
+        disp_df = table_atlas_src[disp_cols].rename(columns={
+            "raw_csv_file": "数据源文件",
+            "processed_table": "处理后表名",
+            "record_id": "记录编号",
+            "route": "途径",
+            "qc_status": "状态",
+            "ionizable_lipid": "IL名称",
+            "helper_lipid": "HL名称",
+            "sterol_lipid": "Chol名称",
+            "peg_lipid": "PEG名称",
+            "molar_ratio_str": "摩尔比(IL:HL:Chol:PEG)",
+            "mixing_method_label": "混匀工艺",
+            "dialysis_buffer_label": "透析/缓冲微环境",
+            "size_nm_obs": "Size(nm)",
+            "pdi_obs": "PDI",
+            "ee_pct_obs": "EE(%)",
+            "zeta_mv_obs": "Zeta(mV)",
+            "il_mw": "IL_MW",
+            "il_logp": "IL_cLogP",
+            "il_ester_count": "IL酯键数",
+            "il_disulfide_count": "IL二硫键数",
+            "readout_modality": "检测模态",
+            "synthesis_info": "制备缓冲液与透析条件(synthesis_info)",
+            "bioactivity_profile": "原文体内实验与表达/PK结果",
+            "publication_id": "文献DOI",
+        })
+        st.dataframe(disp_df, use_container_width=True, hide_index=True)
+        st.download_button(
+            label=f"📥 导出表 4.1 LNP_ATLAS 体内实测记录表 ({len(disp_df)} 条, CSV)",
+            data=disp_df.to_csv(index=False).encode("utf-8-sig"),
+            file_name="lnp_atlas_sc_im_iv_4comp_mrna_invivo.csv",
+            mime="text/csv",
+        )
 
-    csv_bytes = disp_df.to_csv(index=False).encode("utf-8-sig")
-    st.download_button(
-        label="📥 导出表 4A：LNP_ATLAS 理化达标 mRNA 配方表 (CSV)",
-        data=csv_bytes,
-        file_name="screened_atlas_sc_mrna_lnp_formulations.csv",
-        mime="text/csv",
-    )
+    with t4_sub2:
+        render_table_header(
+            f"表 4.2：LNPDB + Witten 2024 肌肉注射 (IM) 四组分纯 mRNA 体内表达记录导出表 (共 {len(df_im_active)} 条，含 383 条跨库互补原始表达与尾链)",
+            "原始数据集文件 data/raw/LNPDB.csv ⊕ data/raw/WITTEN_NATBIOTECH_2024.csv → 处理后表 df_im_active",
+        )
+        im_sorted = df_im_active.sort_values("Experiment_value", ascending=False).copy()
+        im_sorted["raw_csv_file"] = np.where(
+            im_sorted["dataset_source"].str.contains("WITTEN", na=False),
+            "data/raw/WITTEN_NATBIOTECH_2024.csv",
+            np.where(
+                im_sorted["witten_unnormalized_delivery"].notna(),
+                "data/raw/LNPDB.csv ⊕ WITTEN_NATBIOTECH_2024.csv",
+                "data/raw/LNPDB.csv",
+            ),
+        )
+        im_sorted["processed_table"] = "df_im_active"
+        im_sorted_disp = im_sorted[
+            [
+                "raw_csv_file",
+                "processed_table",
+                "LNP_ID",
+                "dataset_source",
+                "Cargo_type",
+                "Route_of_administration",
+                "Model_type",
+                "IL_name",
+                "HL_name",
+                "PEG_name",
+                "molar_ratio_str",
+                "Experiment_method",
+                "Experiment_value",
+                "witten_unnormalized_delivery",
+                "witten_ester_tail",
+                "witten_disulfide_tail",
+                "publication_id",
+            ]
+        ].rename(columns={
+            "raw_csv_file": "数据源文件",
+            "processed_table": "处理后表名",
+            "LNP_ID": "记录编号",
+            "dataset_source": "数据集",
+            "Cargo_type": "载荷",
+            "Route_of_administration": "途径",
+            "Model_type": "模型",
+            "IL_name": "IL名称",
+            "HL_name": "HL名称",
+            "PEG_name": "PEG名称(Chol为第3组分)",
+            "molar_ratio_str": "摩尔比(IL:HL:Chol:PEG)",
+            "Experiment_method": "检测指标",
+            "Experiment_value": "归一化表达值",
+            "witten_unnormalized_delivery": "Witten原始未归一化表达值",
+            "witten_ester_tail": "酯基尾链(Ester)",
+            "witten_disulfide_tail": "二硫键尾链(Disulfide)",
+            "publication_id": "文献PMID/DOI",
+        })
+        st.dataframe(im_sorted_disp, use_container_width=True, hide_index=True)
+        st.download_button(
+            label=f"📥 导出表 4.2 LNPDB + Witten 2024 肌注记录表 ({len(im_sorted_disp)} 条, CSV)",
+            data=im_sorted_disp.to_csv(index=False).encode("utf-8-sig"),
+            file_name="lnpdb_witten_im_4comp_mrna_invivo.csv",
+            mime="text/csv",
+        )
 
-    # Table 4B: LNPDB In Vivo Local Injection (IM/ID) mRNA High-Expression Candidates
-    lnpdb_mrna_local = df_lnpdb_dedup[
-        (df_lnpdb_dedup["Cargo"] == "mRNA")
-        & (df_lnpdb_dedup["Route_of_administration"].isin(["intradermal", "intramuscular"]))
-    ].sort_values("Experiment_value", ascending=False).copy()
-    lnpdb_top25 = lnpdb_mrna_local.head(25)[
-        ["LNP_ID", "Cargo", "Route_of_administration", "Model_type", "IL_name", "HL_name", "PEG_name", "molar_ratio_str", "Experiment_method", "Experiment_value", "publication_id"]
-    ].rename(columns={
-        "LNP_ID": "LNPDB 编号",
-        "Cargo": "核酸载荷",
-        "Route_of_administration": "给药途径",
-        "Model_type": "动物模型",
-        "IL_name": "可电离脂质 (IL)",
-        "HL_name": "辅助脂质 (HL)",
-        "PEG_name": "PEG脂质",
-        "molar_ratio_str": "摩尔比 (IL:HL:Chol:PEG)",
-        "Experiment_method": "实测评价指标",
-        "Experiment_value": "实测体内表达值",
-        "publication_id": "文献 PMID",
-    })
-    st.markdown(f"##### 📋 表 4B：LNPDB 动物局部注射 (IM/ID) mRNA-LNP 实测体内高表达 Top 25 配方表 (从 {len(lnpdb_mrna_local)} 条小鼠局部注射 mRNA 记录中筛出)")
-    st.dataframe(lnpdb_top25, use_container_width=True, hide_index=True)
-    csv_lnpdb_bytes = lnpdb_top25.to_csv(index=False).encode("utf-8-sig")
-    st.download_button(
-        label="📥 导出表 4B：LNPDB 动物局部注射高表达 mRNA 配方表 (CSV)",
-        data=csv_lnpdb_bytes,
-        file_name="screened_lnpdb_local_mrna_top25.csv",
-        mime="text/csv",
-    )
-    render_interpretation(
-        "<b>【双表联动筛选用法】</b><br>"
-        "• <b>表 4A（来自 <code>LNP_ATLAS</code>）</b>提供<b>实测胶体理化指标（Size、PDI、EE）与体内淋巴结/免疫原性详述</b>，例如 <code>ATLAS_863/867/871</code>（ALC-0315 : DSPC : Chol : ALC-0159/C8-Ceramide-PEG = <code>46.3 : 9.4 : 42.7 : 1.6</code>，SC 实测 70–80 nm）与 <code>ATLAS_949</code>（A2-Iso5-2DC18 : DOPE : Chol : C14-PEG2000 = <code>38.5 : 17.6 : 41.2 : 2.75</code>，SC 实测引流淋巴结富集且 CTL 杀伤 53.3%）；<br>"
-        "• <b>表 4B（来自 <code>LNPDB</code>）</b>提供 <b>519 条小鼠局部注射 mRNA 实验中的最高体内蛋白表达处方</b>（涵盖 <code>50 : 10 : 38.5 : 1.5</code>、<code>35 : 16 : 46.5 : 2.5</code>、<code>40 : 30 : 28.5 : 1.5</code> 三大高频配比体系）。两表结合即可直接导出首轮皮下注射 mRNA 湿实验候选清单。"
-    )
+    with t4_sub3:
+        render_table_header(
+            f"表 4.3A：同文献 (DOI: 10.1039/d5nr00433k ↔ PMID: 40131321) OF-02 四组分摩尔比 DoE 正交筛选与跨库互补合并表 (共 {len(df_doe_40131321)} 条)",
+            "LNP_ATLAS (#476–#500: 实测 Size / PDI / EE / Zeta 与 21组 DoE 摩尔比) ⊕ LNPDB (LNP_0019017–0019024: 小鼠 IM 血浆 hEPO ELISA)",
+        )
+        doe_disp = df_doe_40131321.rename(columns={
+            "record_id": "ATLAS记录编号",
+            "publication_id": "文献DOI",
+            "ionizable_lipid": "IL名称",
+            "helper_lipid": "HL名称",
+            "peg_lipid": "PEG名称",
+            "molar_ratio_str": "四组分摩尔比(IL:HL:Chol:PEG)",
+            "il_mol_pct": "IL%",
+            "hl_mol_pct": "HL%",
+            "chol_mol_pct": "Chol%",
+            "peg_mol_pct": "PEG%",
+            "route": "ATLAS给药途径",
+            "size_nm_obs": "实测Size(nm)",
+            "pdi_obs": "实测PDI",
+            "ee_pct_obs": "实测EE(%)",
+            "zeta_mv_obs": "实测Zeta(mV)",
+            "im_hepo_elisa_zscore": "LNPDB同配方IM血浆hEPO(z-score)",
+            "bioactivity_profile": "原文体内hEPO表达与DoE筛选结果",
+        })
+        st.dataframe(doe_disp, use_container_width=True, hide_index=True)
+        st.download_button(
+            label="📥 导出表 4.3A OF-02 四组分 DoE 正交筛选跨库互补表 (CSV)",
+            data=doe_disp.to_csv(index=False).encode("utf-8-sig"),
+            file_name="tab4_of02_doe_cross_dataset_enriched.csv",
+            mime="text/csv",
+        )
+
+        render_table_header(
+            f"表 4.3B：LNP_HSC_ATLAS_2025 四组分 (>0) · 无共价第5脂质 · 纯 mRNA · 小鼠 IV 肝外骨髓靶向与 PRELIVE 1–14 正交 DoE 实测表 (共 {len(df_hsc_atlas)} 条)",
+            "原始数据集文件 data/raw/LNP_HSC_ATLAS_2025.csv (331条中严格通过7重质检的 27 条：含 hanafy_2025 PRELIVE LNP 1–14 正交 DoE、kim_2024 F1_LNP67 [35:15:47.5:2.5 DOTAP] vs F4_LP01、chander_2023、xu_2026、zhao_2026)",
+        )
+        hsc_disp = df_hsc_atlas[
+            [
+                "LNP_ID",
+                "study_id",
+                "experiment_id",
+                "IL_name",
+                "HL_name",
+                "Chol_name",
+                "PEG_name",
+                "molar_ratio_str",
+                "raw_ratio_str",
+                "il_mol_pct",
+                "hl_mol_pct",
+                "chol_mol_pct",
+                "peg_mol_pct",
+                "Cargo_type",
+                "dose_val",
+                "dose_unit",
+                "target",
+                "MW",
+                "LogP",
+                "TPSA",
+            ]
+        ].rename(columns={
+            "LNP_ID": "记录编号",
+            "study_id": "研究队列(study_id)",
+            "experiment_id": "实验条件(experiment_id)",
+            "IL_name": "可电离脂质(IL)",
+            "HL_name": "辅助磷脂(HL)",
+            "Chol_name": "甾醇(Chol)",
+            "PEG_name": "PEG脂质",
+            "molar_ratio_str": "归一化摩尔比(100%)",
+            "raw_ratio_str": "原文献配比字符串",
+            "il_mol_pct": "IL%",
+            "hl_mol_pct": "HL%",
+            "chol_mol_pct": "Chol%",
+            "peg_mol_pct": "PEG%",
+            "Cargo_type": "纯mRNA载荷与修饰",
+            "dose_val": "剂量",
+            "dose_unit": "剂量单位",
+            "target": "体内靶向表达分级(0–2)",
+            "MW": "IL_MW",
+            "LogP": "IL_cLogP",
+            "TPSA": "IL_TPSA",
+        })
+        st.dataframe(hsc_disp, use_container_width=True, hide_index=True)
+        st.download_button(
+            label=f"📥 导出表 4.3B LNP_HSC_ATLAS_2025 体内纯 mRNA 实测表 ({len(hsc_disp)} 条, CSV)",
+            data=hsc_disp.to_csv(index=False).encode("utf-8-sig"),
+            file_name="tab4_lnp_hsc_atlas_4comp_mrna_invivo.csv",
+            mime="text/csv",
+        )

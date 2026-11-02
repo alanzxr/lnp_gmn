@@ -14,7 +14,7 @@ def main():
         raw_dir="data/raw",
     )
     print("=" * 80)
-    print("1. EMPIRICAL QUANTILES (LNP_ATLAS + LNPDB, n = 15,513 real records)")
+    print(f"1. EMPIRICAL QUANTILES (LNP_ATLAS + LNPDB + WITTEN, n = {len(bundle['df_empirical_space']):,} real in vivo 4-comp mRNA records)")
     print("=" * 80)
     print(bundle["df_quantiles"].to_string(index=False))
 
